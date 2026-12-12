@@ -44,6 +44,7 @@ func _ready() -> void:
 	_build_lights()
 	_build_reflections()
 	_setup_screens()
+	_setup_live()
 
 
 # --- Цех вокруг платы (art/build_world.py) ---------------------------------
@@ -165,6 +166,57 @@ func _process(delta: float) -> void:
 	for f in fans:
 		f.rotate_object_local(Vector3(0, 0, 1), delta * 7.0)
 	_update_screens(delta)
+	_update_live(delta)
+
+
+# --- Живые мелочи: пылинки, мигающие светодиоды, треск молний в колбах, гудящий неон --
+
+var _live := {}
+var _flicker_t := 0.0
+var _buzz_t := 6.0
+
+
+func _setup_live() -> void:
+	Fx.dust(self, Vector3(0, 8, 24), Vector3(36, 12, 98))
+	for key in ["bolt_glow", "led_red", "led_green", "leak_warm", "neon_orange", "neon_cyan"]:
+		var m := MaterialLibrary.get_material(key) as StandardMaterial3D
+		if m:
+			_live[key] = [m, m.emission_energy_multiplier]
+
+
+## Неон, лампы и экраны «моргают» (скачок тока, сгорел светодиод).
+func flicker(sec := 1.0) -> void:
+	_flicker_t = maxf(_flicker_t, sec)
+
+
+func _live_set(key: String, k: float) -> void:
+	var e = _live.get(key)
+	if e:
+		(e[0] as StandardMaterial3D).emission_energy_multiplier = float(e[1]) * k
+
+
+func _update_live(delta: float) -> void:
+	if _live.is_empty():
+		return
+	var k := 1.0
+	_buzz_t -= delta
+	if _buzz_t <= 0.0:
+		_buzz_t = randf_range(7.0, 14.0)
+		_flicker_t = maxf(_flicker_t, 0.16)
+	if _flicker_t > 0.0:
+		_flicker_t -= delta
+		k = 0.12 if randf() < 0.45 else 1.0
+	# молнии в колбах трещат, иногда вспыхивают
+	_live_set("bolt_glow", 0.5 + 0.4 * absf(sin(_t * 23.0) * sin(_t * 9.7)) + (0.9 if randf() < 0.04 else 0.0))
+	_live_set("led_red", 1.0 if fmod(_t, 1.3) < 0.65 else 0.08)
+	_live_set("led_green", 0.45 + 0.55 * (0.5 + 0.5 * sin(_t * 2.2)))
+	_live_set("leak_warm", (0.8 + 0.2 * sin(_t * 0.9)) * (0.4 + 0.6 * k))
+	_live_set("neon_orange", k)
+	_live_set("neon_cyan", k)
+	for l in world_lights:
+		l.light_energy = float(l.get_meta("base_energy")) * (0.35 + 0.65 * k)
+	for s in screens:
+		(s.m as ShaderMaterial).set_shader_parameter("power", 0.3 + 0.7 * k)
 
 
 ## Невидимые стенки (не дают упасть с платы) — на отдельном слое 3,

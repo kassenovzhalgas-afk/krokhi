@@ -97,6 +97,8 @@ var _leash_cd := 0.0
 var _hint_cd := 0.0
 var _flow_t := 0.0
 var _tv_t := 0.0
+var _beacon: Node3D
+var _beacon_key := ""
 
 
 func setup(m: Node) -> void:
@@ -265,6 +267,7 @@ func _physics_process(delta: float) -> void:
 		_wire_leash()
 	_update_flow(delta)
 	_update_tv(delta)
+	_update_beacon()
 	if busy or stage in ["menu", "intro", "done"]:
 		hud.hide_prompt()
 		return
@@ -577,6 +580,7 @@ func _on_landed(_impact: float) -> void:
 
 func _press_power() -> void:
 	busy = true
+	level.screens_react(9, 1.6)   # молния
 	Sfx.play("power_click", -2.0, 0.04)
 	var tw := create_tween()
 	tw.tween_property(power_key, "scale", Vector3(1.05, 0.72, 1.05), 0.08)
@@ -667,6 +671,8 @@ func _burn(I: float, formula: String) -> void:
 	fl.queue_free()
 	_led(0.0)
 	Fx.flash(level, p_led_die, Color(1.0, 0.9, 0.8), 14.0, 40.0, 0.6)
+	level.flicker(1.3)
+	level.screens_react(7, 5.0)   # «умер»
 	Sfx.play("burn", 0.0)
 	Fx.sparks(level, p_led_die, 60, 14.0)
 	var smoke := Fx.smoke(level, p_led_die + Vector3(0, 1.0, 0), 34, 1.5)
@@ -692,6 +698,7 @@ func _burn(I: float, formula: String) -> void:
 
 func _dim(I: float, formula: String) -> void:
 	await _led_cam()
+	level.screens_react(6, 5.0)   # грустная
 	_set_power(0.25)
 	hud.show_current("%s мА" % _ma(I), -1, formula)
 	_led(0.35)
@@ -713,6 +720,7 @@ func _success(I: float, formula: String) -> void:
 	stage = "done"
 	hud.set_task("")
 	await _led_cam()
+	level.screens_react(5, 9.0)   # влюблённая
 	_set_power(1.0)
 	hud.show_current("%s мА" % _ma(I), 0, formula)
 	var pulsing := true
@@ -777,6 +785,48 @@ func _update_tv(delta: float) -> void:
 	tvl.light_color = tvl.light_color.lerp(c, delta * 3.0)
 
 
+# ------------------------------------------------------------------ маркер цели
+
+## Куда сейчас идти: голограмма-куб над целью задания (пропадает в катсценах).
+func _beacon_target() -> Dictionary:
+	if busy or stage in ["menu", "intro", "done", "throw"]:
+		return {}
+	var r1_box := {"pos": Vector3(p_r1.x, 0, p_r1.z), "size": Vector3(13.5, 5.0, 6.0)}
+	match stage:
+		"wire":
+			var e := wire.end_point()
+			return {"key": "wire", "pos": Vector3(e.x, 0, e.z), "size": Vector3(4.5, 3.5, 4.5)}
+		"wire_carry":
+			return {"key": "pad", "pos": Vector3(p_bat_plus.x, 0, p_bat_plus.z), "size": Vector3(4.5, 3.5, 4.5)}
+		"find_r1", "replace":
+			r1_box["key"] = "r1"
+			return r1_box
+		"install":
+			r1_box["key"] = "r1_install"
+			return r1_box
+		"pick":
+			var tc := _v(level.layout["tray"]["center"])
+			return {"key": "tray", "pos": tc, "size": Vector3(9.0, 5.0, 17.0)}
+		"power":
+			return {"key": "power", "pos": Vector3(p_power.x, 0, p_power.z), "size": Vector3(7.0, 4.5, 7.0)}
+	return {}
+
+
+func _update_beacon() -> void:
+	if Dev.is_shooting() and not Dev.beacons:
+		return
+	var t := _beacon_target()
+	var key: String = t.get("key", "")
+	if key != _beacon_key:
+		Fx.beacon_remove(_beacon)
+		_beacon = null
+		_beacon_key = key
+		if key != "":
+			_beacon = Fx.beacon(level, t["pos"], t["size"])
+	elif _beacon and key == "wire":
+		_beacon.global_position = _beacon.global_position.lerp(t["pos"], 0.2)
+
+
 func _hint() -> void:
 	match stage:
 		"wire", "wire_carry":
@@ -795,11 +845,13 @@ func dev_skip(to: String) -> void:
 		wire.end_target = p_bat_plus + Vector3(0, wire.radius * 0.9, 0)
 		var j := _part("WireJoint")
 		j.position = Vector3(p_bat_plus.x, 0.0, p_bat_plus.z)
-	if to in ["carry", "installed", "success", "burn", "dim"] and r1 == "burnt":
+	if to in ["carry", "pick", "installed", "success", "burn", "dim"] and r1 == "burnt":
 		_clear_r1_joints()
 		r1_node.queue_free()
 		r1_node = null
 		r1 = "empty"
+	if to == "pick":
+		stage = "pick"
 	if to == "carry":
 		_take_from_tray("R100")
 		stage = "install"

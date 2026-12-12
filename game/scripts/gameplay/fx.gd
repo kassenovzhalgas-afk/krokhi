@@ -169,3 +169,152 @@ static func signal_ring(parent: Node, from: Vector3, dir: Vector3, dist: float, 
 	tw.tween_property(mi, "scale", Vector3.ONE * (2.5 + dist * 0.02), time)
 	tw.tween_property(m, "albedo_color:a", 0.0, time).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.chain().tween_callback(mi.queue_free)
+
+
+## Пылинки в воздухе цеха: медленно плывут, вспыхивают в свете ламп.
+static func dust(parent: Node, center: Vector3, extents: Vector3, amount := 140) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.name = "Dust"
+	p.amount = amount
+	p.lifetime = 14.0
+	p.preprocess = 14.0
+	p.local_coords = false
+	p.visibility_aabb = AABB(-extents - Vector3.ONE * 4.0, (extents + Vector3.ONE * 4.0) * 2.0)
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = extents
+	pm.direction = Vector3(0.2, 1.0, 0.1)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.05
+	pm.initial_velocity_max = 0.3
+	pm.gravity = Vector3(0.03, 0.04, 0.0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	pm.turbulence_noise_scale = 9.0
+	pm.turbulence_influence_min = 0.02
+	pm.turbulence_influence_max = 0.07
+	pm.scale_min = 0.02
+	pm.scale_max = 0.045
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.15, 0.85, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var rt := GradientTexture1D.new()
+	rt.gradient = ramp
+	pm.color_ramp = rt
+	var hue := Gradient.new()
+	hue.offsets = PackedFloat32Array([0.0, 0.6, 0.85, 1.0])
+	hue.colors = PackedColorArray([Color(1.0, 0.82, 0.55), Color(1.0, 0.7, 0.5), Color(1.0, 0.55, 0.75), Color(0.55, 0.85, 1.0)])
+	var ht := GradientTexture1D.new()
+	ht.gradient = hue
+	pm.color_initial_ramp = ht
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var dm := _billboard_mat(Color(1, 0.85, 0.65, 0.8), true, 0.55)
+	# у самой камеры пылинки тают (иначе в размытии ближнего плана — «снежки»)
+	dm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	dm.distance_fade_min_distance = 3.0
+	dm.distance_fade_max_distance = 9.0
+	quad.material = dm
+	p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(p)
+	p.global_position = center
+	p.emitting = true
+	return p
+
+
+## Маркер цели задания: голограмма-куб, кольцо на полу, искорки вверх, тёплый свет.
+## pos — точка на полу, size — размер куба. Убрать: beacon_remove(b).
+static func beacon(parent: Node, pos: Vector3, size: Vector3, color := Color(1.0, 0.78, 0.28)) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Beacon"
+	parent.add_child(root)
+	root.global_position = pos
+	var cube := MeshInstance3D.new()
+	cube.name = "Holo"
+	var bm := BoxMesh.new()
+	bm.size = size
+	cube.mesh = bm
+	var hm := ShaderMaterial.new()
+	hm.shader = load("res://shaders/holo.gdshader")
+	hm.set_shader_parameter("color", color)
+	hm.set_shader_parameter("half_size", size * 0.5)
+	hm.set_shader_parameter("fade", 0.0)
+	cube.material_override = hm
+	cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cube.position = Vector3(0, size.y * 0.5, 0)
+	root.add_child(cube)
+	var ring := MeshInstance3D.new()
+	ring.name = "Ring"
+	var pl := PlaneMesh.new()
+	var rr := Vector2(size.x, size.z).length() * 0.62 + 1.0
+	pl.size = Vector2(rr, rr) * 2.0
+	ring.mesh = pl
+	var rm := ShaderMaterial.new()
+	rm.shader = load("res://shaders/ring_glow.gdshader")
+	rm.set_shader_parameter("color", color)
+	rm.set_shader_parameter("fade", 0.0)
+	ring.material_override = rm
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3(0, 0.06, 0)
+	root.add_child(ring)
+	var p := GPUParticles3D.new()
+	p.name = "Sparkles"
+	p.amount = 18
+	p.lifetime = 1.8
+	p.local_coords = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(size.x * 0.45, 0.2, size.z * 0.45)
+	pm.direction = Vector3.UP
+	pm.spread = 12.0
+	pm.initial_velocity_min = size.y * 0.35
+	pm.initial_velocity_max = size.y * 0.8
+	pm.gravity = Vector3.ZERO
+	pm.damping_min = 0.2
+	pm.damping_max = 0.6
+	pm.scale_min = 0.05
+	pm.scale_max = 0.11
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var rt := GradientTexture1D.new()
+	rt.gradient = ramp
+	pm.color_ramp = rt
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	quad.material = _billboard_mat(color, true, 3.0)
+	p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(p)
+	var l := OmniLight3D.new()
+	l.name = "Glow"
+	l.light_color = color
+	l.light_energy = 0.0
+	l.omni_range = maxf(size.x, size.z) * 1.2 + 6.0
+	l.omni_attenuation = 1.3
+	l.shadow_enabled = false
+	l.position = Vector3(0, size.y * 0.6, 0)
+	root.add_child(l)
+	var tw := root.create_tween().set_parallel(true)
+	tw.tween_method(func(v: float):
+		hm.set_shader_parameter("fade", v)
+		rm.set_shader_parameter("fade", v), 0.0, 1.0, 0.45)
+	tw.tween_property(l, "light_energy", 1.3, 0.45)
+	return root
+
+
+static func beacon_remove(b: Node3D) -> void:
+	if b == null or not is_instance_valid(b):
+		return
+	var hm := (b.get_node("Holo") as MeshInstance3D).material_override as ShaderMaterial
+	var rm := (b.get_node("Ring") as MeshInstance3D).material_override as ShaderMaterial
+	(b.get_node("Sparkles") as GPUParticles3D).emitting = false
+	var tw := b.create_tween().set_parallel(true)
+	tw.tween_method(func(v: float):
+		hm.set_shader_parameter("fade", v)
+		rm.set_shader_parameter("fade", v), 1.0, 0.0, 0.3)
+	tw.tween_property(b.get_node("Glow"), "light_energy", 0.0, 0.3)
+	tw.chain().tween_callback(b.queue_free)

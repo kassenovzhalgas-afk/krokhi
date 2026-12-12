@@ -7,6 +7,7 @@ extends Node
 ##   "hero":[x,y,z], "hero_yaw":deg, "focus":dist, "frames":n, "call":"метод"}]}
 
 var args := {}
+var beacons := false   ## маркеры целей в режиме съёмки (по умолчанию выключены — чистые кадры)
 
 
 func _ready() -> void:

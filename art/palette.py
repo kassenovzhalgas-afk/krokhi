@@ -91,7 +91,6 @@ TABLE = {
     "copper": ("copper", 0.2, 1.0),
     "pvc_red": ("red", 0.1, 1.0),
     "pvc_black": ("navy", 0.05, 0.9),
-    "battery_wrap": ("blue", 0.1, 1.0),
     "rubber_red": ("red", 0.15, 1.0),
     "case_plastic": ("purple", 0.05, 1.0),
     "pcb_edge": ("gold", 0.3, 0.9),

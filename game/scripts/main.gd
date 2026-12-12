@@ -212,3 +212,7 @@ func dev_task(text: String) -> void:
 
 func dev_face(face: int) -> void:
 	level.screens_react(face, 999.0)
+
+
+func dev_beacons(on: bool) -> void:
+	Dev.beacons = on
