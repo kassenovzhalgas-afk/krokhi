@@ -103,7 +103,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not menu.is_open() and episode.stage != "menu":
 			menu.set_paused(true)
 			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and not menu.is_open() \
+
+
+func _input(event: InputEvent) -> void:
+	# клик по окну во время игры снова захватывает мышь (после Alt+Tab и т.п.)
+	if event is InputEventMouseButton and event.pressed and not menu.is_open() \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and episode.stage != "menu":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

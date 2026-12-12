@@ -1,0 +1,6 @@
+{"frames": 50, "shots": [
+  {"name": "mo0_before", "frames": 60},
+  {"name": "mo1_right", "mouse": [14, 0], "frames": 50},
+  {"name": "mo2_more", "mouse": [14, 0], "frames": 50},
+  {"name": "mo3_down", "mouse": [0, 9], "frames": 30}
+]}

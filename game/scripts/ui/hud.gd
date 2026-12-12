@@ -73,6 +73,10 @@ var _step := -1
 func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	# в HUD нет кнопок: ни один его элемент не должен перехватывать мышь
+	get_tree().node_added.connect(func(n: Node):
+		if n is Control and is_ancestor_of(n):
+			(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -59,6 +59,9 @@ func _run_shots() -> void:
 			Input.action_press(a)
 		var jump_frame := int(shot.get("jump_frame", -1))
 		var hero := main.get_node_or_null("Hero") as Node3D
+		var mouse: Array = shot.get("mouse", [])   # [dx, dy] за кадр — как настоящая мышь
+		if mouse.size() == 2:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		for i in frames:
 			if i == jump_frame:
 				Input.action_press("jump")
@@ -67,6 +70,14 @@ func _run_shots() -> void:
 			if shot.has("cam_rel") and hero:
 				var hp := hero.get_global_transform_interpolated().origin
 				main.dev_camera(hp + _v3(shot["cam_rel"]), hp + _v3(shot.get("look_rel", [0, 1.4, 0])), float(shot.get("focus", -1.0)))
+			if mouse.size() == 2:
+				var ev := InputEventMouseMotion.new()
+				var d := Vector2(float(mouse[0]), float(mouse[1]))
+				ev.relative = d
+				ev.screen_relative = d
+				ev.position = get_viewport().get_visible_rect().size * 0.5
+				ev.global_position = ev.position
+				Input.parse_input_event(ev)
 			await get_tree().process_frame
 		for a in press:
 			Input.action_release(a)
@@ -76,4 +87,7 @@ func _run_shots() -> void:
 		var path: String = out_dir.path_join(str(shot["name"]) + ".png")
 		img.save_png(path)
 		print("Dev: кадр ", path)
+		var rig_n = main.get("rig")
+		if rig_n:
+			print("Dev: камера yaw=%.2f pitch=%.2f" % [rig_n.yaw, rig_n.pitch])
 	get_tree().quit()

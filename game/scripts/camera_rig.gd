@@ -47,12 +47,18 @@ func set_target(t: Node3D) -> void:
 		spring.add_excluded_object((t as CollisionObject3D).get_rid())
 
 
-func _unhandled_input(event: InputEvent) -> void:
+## Мышь читаем в _input, а не в _unhandled_input: курсор захвачен, и интерфейс
+## не должен перехватывать её движение (раньше его съедал корневой Control меню).
+func _input(event: InputEvent) -> void:
 	if not input_enabled or _dev_override:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * mouse_sensitivity
-		pitch -= event.relative.y * mouse_sensitivity
+		var mm := event as InputEventMouseMotion
+		var d := mm.screen_relative
+		if d == Vector2.ZERO:
+			d = mm.relative
+		yaw -= d.x * mouse_sensitivity
+		pitch -= d.y * mouse_sensitivity
 		pitch = clampf(pitch, deg_to_rad(pitch_min_deg), deg_to_rad(pitch_max_deg))
 
 

@@ -27,6 +27,8 @@ func _ready() -> void:
 	font_bold = UiKit.font(800, 2)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# корень меню виден всегда — он не должен ловить мышь (иначе камера не крутится)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _theme()
 	add_child(root)
 	dim_bg = ColorRect.new()
