@@ -1,0 +1,9 @@
+{
+  "frames": 60,
+  "shots": [
+    {"name": "m1_title", "call": "dev_menu", "args": ["main"], "frames": 120},
+    {"name": "m2_settings", "call": "dev_menu", "args": ["settings"], "frames": 20},
+    {"name": "m3_controls", "call": "dev_menu", "args": ["controls"], "frames": 20},
+    {"name": "m4_pause", "call": "dev_menu", "args": ["pause"], "frames": 20}
+  ]
+}

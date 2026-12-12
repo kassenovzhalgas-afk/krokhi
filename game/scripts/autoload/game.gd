@@ -7,16 +7,69 @@ signal quality_changed(level: int)
 enum Quality { LOW, MEDIUM, HIGH, ULTRA }
 
 var quality: int = Quality.HIGH
+## Перезапуск эпизода без главного меню.
+var skip_menu_once := false
+
+const SETTINGS_PATH := "user://settings.cfg"
+var settings := {
+	"quality": -1,
+	"music": 0.8,
+	"sfx": 0.9,
+	"ambience": 0.8,
+	"fullscreen": true,
+	"mouse": 1.0,
+}
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
+	load_settings()
 
 
 func set_quality(level: int) -> void:
 	quality = clampi(level, Quality.LOW, Quality.ULTRA)
+	settings["quality"] = quality
 	quality_changed.emit(quality)
+
+
+## Первый запуск: качество по видеокарте (встроенной — пониже, чтобы было плавно).
+func guess_quality() -> int:
+	var gpu := RenderingServer.get_video_adapter_name().to_lower()
+	if gpu.contains("uhd") or gpu.contains("hd graphics") or gpu.contains("intel(r) graphics"):
+		return Quality.LOW
+	if gpu.contains("iris") or gpu.contains("radeon(tm) graphics") or gpu.contains("vega") or gpu.contains("arc(tm) graphics"):
+		return Quality.MEDIUM
+	return Quality.HIGH
+
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		for k in settings.keys():
+			settings[k] = cfg.get_value("settings", k, settings[k])
+	if int(settings["quality"]) < 0:
+		settings["quality"] = guess_quality()
+	quality = int(settings["quality"])
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	for k in settings.keys():
+		cfg.set_value("settings", k, settings[k])
+	cfg.save(SETTINGS_PATH)
+
+
+## Звук, окно — всё, кроме качества (его применяет сцена через quality_changed).
+func apply_settings() -> void:
+	Sfx.set_bus_linear("Music", float(settings["music"]))
+	Sfx.set_bus_linear("SFX", float(settings["sfx"]))
+	Sfx.set_bus_linear("Ambience", float(settings["ambience"]))
+	if not Dev.is_shooting():
+		var fs: bool = settings["fullscreen"]
+		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fs else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != mode:
+			DisplayServer.window_set_mode(mode)
 
 
 # --- Управление ---------------------------------------------------------

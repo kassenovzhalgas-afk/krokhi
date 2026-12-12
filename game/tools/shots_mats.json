@@ -1,0 +1,8 @@
+{"shots": [
+  {"name": "x1_wide", "call": "dev_hud", "args": [false], "cam": [40, 52, 112], "look": [-4, 0, 8], "focus": 120, "frames": 120},
+  {"name": "x2_hero", "hero": [-4, 0.1, 60], "hero_yaw": 195, "cam": [-1.6, 2.6, 53.2], "look": [-4.0, 1.9, 60.0], "focus": 7.3, "frames": 80},
+  {"name": "x3_comp", "cam": [16, 12, 16], "look": [5, 2, 0], "focus": 17, "frames": 40},
+  {"name": "x4_tray", "cam": [2, 9, 42], "look": [13, 1, 52], "focus": 15, "frames": 40},
+  {"name": "x5_led", "cam": [9, 7, -58], "look": [0, 2, -70], "focus": 15, "frames": 40},
+  {"name": "x6_carry", "call": "dev_skip", "args": ["carry"], "hero": [3, 0.1, 44], "hero_yaw": 165, "cam": [8.5, 4.2, 35.5], "look": [3.0, 3.6, 44.0], "focus": 10, "frames": 90}
+]}

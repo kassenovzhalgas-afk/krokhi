@@ -54,7 +54,7 @@ var _task_tween: Tween
 
 func _ready() -> void:
 	layer = 10
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_make_fonts()
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -153,6 +153,7 @@ func set_task(text: String) -> void:
 	_task_tween = create_tween()
 	if task_panel.modulate.a > 0.01 and task_label.text != "":
 		task_caption.text = "ГОТОВО ✓"
+		Sfx.play("ui_select", -8.0, 0.0, 1.3)
 		task_caption.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55))
 		_task_tween.tween_property(task_panel, "modulate:a", 0.0, 0.35).set_delay(0.5)
 	_task_tween.tween_callback(func():
@@ -302,6 +303,7 @@ func _next_line() -> void:
 	dialog_next.modulate.a = 0.0
 	_line_done_t = -1.0
 	_hold = clampf(1.6 + dialog_text.get_total_character_count() * 0.035, 2.2, 6.5)
+	Sfx.play("radio", -14.0 if dialog_active else -6.0, 0.03)
 	if not dialog_active:
 		dialog_active = true
 		_place_dialog()
@@ -461,6 +463,7 @@ func _build_notebook() -> void:
 
 
 func show_notebook(on: bool) -> void:
+	Sfx.play("notebook", -4.0, 0.05)
 	var vs := root.get_viewport_rect().size
 	notebook.visible = true
 	notebook.pivot_offset = notebook.size * 0.5

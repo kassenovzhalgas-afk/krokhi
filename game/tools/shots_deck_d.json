@@ -1,0 +1,6 @@
+{"shots": [
+  {"name": "d_prep", "call": "dev_task", "args": [""], "frames": 30},
+  {"name": "s15_dim", "call": "dev_skip", "args": ["dim"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 200},
+  {"name": "s15b_dim", "frames": 60},
+  {"name": "s16_wire_take", "call": "dev_skip", "args": ["installed"], "frames": 5}
+]}

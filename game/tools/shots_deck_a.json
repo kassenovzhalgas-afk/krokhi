@@ -1,0 +1,20 @@
+{"shots": [
+  {"name": "s03_wide", "call": "dev_hud", "args": [false], "cam": [40, 52, 112], "look": [-4, 0, 8], "focus": 120, "frames": 120},
+  {"name": "s02_hero", "hero": [-4, 0.1, 60], "hero_yaw": 195, "cam": [-1.6, 2.6, 53.2], "look": [-4.0, 1.9, 60.0], "focus": 7.3, "frames": 90},
+  {"name": "s02b_hero", "hero": [-4, 0.1, 60], "hero_yaw": 160, "cam": [-6.8, 2.2, 54.0], "look": [-4.0, 1.8, 60.0], "focus": 6.6, "frames": 60},
+  {"name": "s10_tray", "cam": [2, 9, 42], "look": [13, 1, 52], "focus": 15, "frames": 30},
+  {"name": "s09_dialog", "call": "dev_hud", "args": [true], "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 10},
+  {"name": "s09b_dialog", "call": "dev_say", "frames": 160},
+  {"name": "s08_notebook", "call": "dev_notebook", "frames": 60},
+  {"name": "s08b_off", "call": "dev_notebook", "args": [false], "frames": 30},
+  {"name": "s04_carry", "call": "dev_skip", "args": ["carry"], "hero": [3, 0.1, 44], "hero_yaw": 165, "cam": [8.5, 4.2, 35.5], "look": [3.0, 3.6, 44.0], "focus": 10, "frames": 90},
+  {"name": "s05_prep", "call": "dev_hud", "args": [false], "hero": [2.6, 0.1, -43.5], "hero_yaw": 270, "frames": 30},
+  {"name": "s05_solder", "call": "dev_ep", "args": ["_install"], "cam": [5.5, 4.2, -37.0], "look": [0.6, 1.2, -44.5], "focus": 8.5, "frames": 150},
+  {"name": "s05b_solder", "frames": 40},
+  {"name": "s06_press", "call": "dev_skip", "args": ["burn"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 150},
+  {"name": "s06_b1", "frames": 20},
+  {"name": "s06_b2", "frames": 20},
+  {"name": "s06_b3", "frames": 20},
+  {"name": "s06_b4", "frames": 25},
+  {"name": "s06_b5", "frames": 30}
+]}

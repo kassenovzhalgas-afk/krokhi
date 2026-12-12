@@ -1,0 +1,4 @@
+{"shots": [
+  {"name": "gl4", "call": "dev_hud", "args": [false], "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 60},
+  {"name": "gl5", "hero": [-1, 0.1, -20], "hero_yaw": 160, "frames": 40}
+]}

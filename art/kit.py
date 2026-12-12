@@ -76,9 +76,16 @@ def mat(name, color=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, emit=None, alpha=1.0)
 
 
 def set_mats(obj, mats):
-    obj.data.materials.clear()
+    # В Blender 4+ materials.clear() удаляет атрибут material_index у граней,
+    # поэтому индексы запоминаем и возвращаем после смены слотов.
+    me = obj.data
+    idx = [p.material_index for p in me.polygons]
+    if len(me.materials):
+        me.materials.clear()
     for m in mats:
-        obj.data.materials.append(m)
+        me.materials.append(m)
+    if any(idx):
+        me.polygons.foreach_set("material_index", idx)
 
 
 # ------------------------------------------------------------ финализация
@@ -102,11 +109,14 @@ def finish(obj, smooth_angle=35.0, bevel=0.0, bevel_segs=2, harden=True):
 
 def mesh_obj(name, bm, mats, loc=(0, 0, 0)):
     me = bpy.data.meshes.new(name)
+    # Слоты материалов — ДО to_mesh: без слотов Blender обрезает индексы граней до 0,
+    # и у многоцветных деталей (полоски резисторов, торцы конденсаторов) оставался один цвет.
+    for m in mats:
+        me.materials.append(m)
     bm.to_mesh(me)
     bm.free()
     obj = bpy.data.objects.new(name, me)
     obj.location = loc
-    set_mats(obj, mats)
     return link(obj)
 
 

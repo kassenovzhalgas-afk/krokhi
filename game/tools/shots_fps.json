@@ -1,0 +1,10 @@
+{"shots": [
+  {"name": "f_hi", "call": "dev_quality", "args": [2], "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 240},
+  {"name": "f_hi2", "call": "dev_fps", "args": ["high"], "frames": 2},
+  {"name": "f_ul", "call": "dev_quality", "args": [3], "frames": 240},
+  {"name": "f_ul2", "call": "dev_fps", "args": ["ultra"], "frames": 2},
+  {"name": "f_me", "call": "dev_quality", "args": [1], "frames": 240},
+  {"name": "f_me2", "call": "dev_fps", "args": ["medium"], "frames": 2},
+  {"name": "f_lo", "call": "dev_quality", "args": [0], "frames": 240},
+  {"name": "f_lo2", "call": "dev_fps", "args": ["low"], "frames": 2}
+]}

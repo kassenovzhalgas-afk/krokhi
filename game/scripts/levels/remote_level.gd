@@ -83,7 +83,7 @@ func _build_lights() -> void:
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	moon.directional_shadow_max_distance = 260.0
 	moon.light_volumetric_fog_energy = 1.6
-	moon.light_specular = 0.22
+	moon.light_specular = 0.5
 	# Телевизор в режиме ожидания почти не светит; включится — зальёт плату цветом.
 	tv_light = _dir_light("TVGlow", Color(0.35, 0.45, 1.0), 0.06, Vector3(0.0, -0.22, 1.0), true)
 	tv_light.shadow_blur = 2.0

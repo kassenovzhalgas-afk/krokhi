@@ -153,14 +153,38 @@ func setup(m: Node) -> void:
 	level.add_child(led_light)
 	led_light.global_position = p_led_tip + Vector3(0, 0.6, -0.8)
 	hero.landed.connect(_on_landed)
-	hud.end_restart.connect(func(): get_tree().reload_current_scene())
+	hud.end_restart.connect(func():
+		Game.skip_menu_once = true
+		Sfx.stop_all()
+		get_tree().reload_current_scene())
 	t_start = Time.get_ticks_msec() / 1000.0
 	if Dev.is_shooting():
 		hud.fade_rect.color.a = 0.0
 		stage = "wire"
 		hud.set_task("Возьми оторванный красный провод — он впереди слева")
 	else:
-		_intro()
+		stage = "menu"
+		hero.input_enabled = false
+		hud.fade_rect.color.a = 0.0
+
+
+## Главное меню: камера медленно плывёт над платой, играет колыбельная.
+func menu_idle() -> void:
+	Sfx.play_music("music_lullaby", -11.0, 3.0)
+	Sfx.play_ambience(-8.0, 3.0)
+	var a := [Vector3(1.5, 3.6, 47.5), Vector3(-1.5, 2.2, 62.0)]
+	var b := [Vector3(-0.5, 3.2, 50.0), Vector3(-2.0, 2.1, 62.0)]
+	rig.cutscene(a[0], a[1], 0.0)
+	while stage == "menu":
+		await rig.cutscene(b[0], b[1], 16.0)
+		if stage != "menu":
+			break
+		await rig.cutscene(a[0], a[1], 16.0)
+
+
+func start() -> void:
+	stage = "intro"
+	_intro()
 
 
 func _v(a) -> Vector3:
@@ -213,6 +237,10 @@ func _intro() -> void:
 	var behind := hero.global_position + Vector3(2.0, 4.5, 8.5)
 	await get_tree().process_frame
 	rig.cutscene(Vector3(46, 70, 128), Vector3(0, 0, 30), 0.0)
+	Sfx.play_music("music_lullaby", -11.0, 4.0)
+	if not Sfx.ambience.playing:
+		Sfx.play_ambience(-8.0, 3.0)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.fade_to(0.0, 2.0)
 	hud.show_title(2.4)
 	await get_tree().create_timer(1.2).timeout
@@ -236,7 +264,7 @@ func _physics_process(delta: float) -> void:
 		_wire_leash()
 	_update_flow(delta)
 	_update_tv(delta)
-	if busy or stage == "intro" or stage == "done":
+	if busy or stage in ["menu", "intro", "done"]:
 		hud.hide_prompt()
 		return
 	var act := _find_action()
@@ -320,6 +348,7 @@ func _wire_leash() -> void:
 
 
 func _take_wire() -> void:
+	Sfx.play("pickup", -6.0, 0.05)
 	carried = "wire"
 	wire_state = "carried"
 	hero.carried = wire
@@ -331,6 +360,7 @@ func _take_wire() -> void:
 
 func _drop() -> void:
 	if carried == "wire":
+		Sfx.play("throw", -14.0, 0.1)
 		carried = ""
 		wire_state = "free"
 		wire.end_target = null
@@ -349,6 +379,7 @@ func _drop() -> void:
 	target.x = clampf(target.x, -18.5, 18.5)
 	target.z = clampf(target.z, -72.0, 72.0)
 	target.y = 1.4 if id == "RBurnt" else 0.0
+	Sfx.play("throw", -6.0, 0.08)
 	await _throw_arc(node, target, id == "RBurnt")
 	if id == "RBurnt":
 		_after_throw()
@@ -376,6 +407,7 @@ func _throw_arc(node: Node3D, target: Vector3, lie_down: bool) -> void:
 	await tw.finished
 	node.global_transform = Transform3D(b1, target)
 	Fx.sparks(level, target, 10, 4.0, Color(0.9, 0.9, 1.0))
+	Sfx.play("clink", -6.0, 0.06)
 	var bounce := create_tween()
 	bounce.tween_property(node, "position:y", target.y + 1.2, 0.12).set_ease(Tween.EASE_OUT)
 	bounce.tween_property(node, "position:y", target.y, 0.16).set_ease(Tween.EASE_IN)
@@ -400,6 +432,7 @@ func _solder_at(p: Vector3, time: float) -> void:
 	anim.soldering = true
 	await get_tree().create_timer(0.45).timeout
 	var smoke := Fx.smoke(level, p + Vector3(0, 0.5, 0))
+	Sfx.play("solder", -4.0, 0.05)
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.55, 0.2)
 	glow.light_energy = 0.0
@@ -444,6 +477,7 @@ func _desolder() -> void:
 	r1_node = null
 	r1 = "empty"
 	Fx.sparks(level, p_r1 + Vector3(0, 1.5, 0), 14, 6.0)
+	Sfx.play("desolder", -4.0, 0.05)
 	var tw := create_tween()
 	var from := node.global_transform
 	tw.tween_method(func(t: float):
@@ -475,6 +509,7 @@ func _after_throw() -> void:
 
 
 func _take_from_tray(id: String) -> void:
+	Sfx.play("pickup", -6.0, 0.05)
 	var node: Node3D = tray[id]
 	tray[id] = null
 	if carried_node and RES.has(carried):
@@ -532,7 +567,7 @@ func _install() -> void:
 # ------------------------------------------------------------------ кнопка POWER
 
 func _on_landed(_impact: float) -> void:
-	if busy or stage == "intro" or stage == "done":
+	if busy or stage in ["menu", "intro", "done"]:
 		return
 	var h := hero.global_position
 	if Vector2(h.x - p_power.x, h.z - p_power.z).length() < 3.1 and h.y > 1.0:
@@ -541,6 +576,7 @@ func _on_landed(_impact: float) -> void:
 
 func _press_power() -> void:
 	busy = true
+	Sfx.play("power_click", -2.0, 0.04)
 	var tw := create_tween()
 	tw.tween_property(power_key, "scale", Vector3(1.05, 0.72, 1.05), 0.08)
 	tw.tween_property(power_key, "scale", Vector3.ONE, 0.25).set_delay(0.25)
@@ -566,6 +602,7 @@ func _press_power() -> void:
 
 
 func _fail_line(key: String) -> void:
+	Sfx.play("fail", -8.0)
 	hud.show_current("0 мА", 1)
 	await hud.say(LINES[key])
 
@@ -615,6 +652,7 @@ func _burn(I: float, formula: String) -> void:
 	await _led_cam()
 	_set_power(1.6, Color(1.0, 0.35, 0.15))
 	hud.show_current("%s мА" % _ma(I), 1, formula)
+	Sfx.play("dim", -10.0, 0.0, 2.2)
 	var tw := create_tween()
 	tw.tween_method(_led, 0.0, 70.0, 0.8).set_ease(Tween.EASE_IN)
 	var fl := OmniLight3D.new()
@@ -628,6 +666,7 @@ func _burn(I: float, formula: String) -> void:
 	fl.queue_free()
 	_led(0.0)
 	Fx.flash(level, p_led_die, Color(1.0, 0.9, 0.8), 14.0, 40.0, 0.6)
+	Sfx.play("burn", 0.0)
 	Fx.sparks(level, p_led_die, 60, 14.0)
 	var smoke := Fx.smoke(level, p_led_die + Vector3(0, 1.0, 0), 34, 1.5)
 	rig.shake(0.35, 0.5)
@@ -655,8 +694,10 @@ func _dim(I: float, formula: String) -> void:
 	_set_power(0.25)
 	hud.show_current("%s мА" % _ma(I), -1, formula)
 	_led(0.35)
+	Sfx.play("dim", -6.0)
 	for i in 4:
 		Fx.signal_ring(level, p_led_tip, Vector3(0, 0, -1), 6.0, 0.9, 0.25)
+		Sfx.play("ir_pulse", -20.0, 0.03, 0.8)
 		await get_tree().create_timer(0.45).timeout
 	await hud.say(_fmt(LINES["dim"], I))
 	_led(0.0)
@@ -669,6 +710,7 @@ func _dim(I: float, formula: String) -> void:
 
 func _success(I: float, formula: String) -> void:
 	stage = "done"
+	hud.set_task("")
 	await _led_cam()
 	_set_power(1.0)
 	hud.show_current("%s мА" % _ma(I), 0, formula)
@@ -678,6 +720,7 @@ func _success(I: float, formula: String) -> void:
 		while pulsing:
 			_led(6.0 + 4.0 * sin(k * 1.7))
 			Fx.signal_ring(level, p_led_tip, Vector3(0, 0, -1), 30.0, 1.1, 1.0)
+			Sfx.play("ir_pulse", -16.0, 0.03)
 			k += 1
 			await get_tree().create_timer(0.22).timeout
 		_led(0.0)
@@ -688,10 +731,12 @@ func _success(I: float, formula: String) -> void:
 	rig.cutscene(cam_tv, p_tv, 1.4, cam_tv.distance_to(p_tv))
 	for i in 5:
 		Fx.signal_ring(level, p_window, (p_tv - p_window).normalized(), p_window.distance_to(p_tv) * 0.95, 1.6, 1.0)
+		Sfx.play("ir_pulse", -10.0, 0.02)
 		await get_tree().create_timer(0.3).timeout
 	await get_tree().create_timer(0.9).timeout
 	_turn_tv_on()
 	await get_tree().create_timer(1.2).timeout
+	Sfx.play("success", -6.0)
 	await hud.say(_fmt(LINES["ok"], I))
 	await hud.say(LINES["finale"])
 	pulsing = false
@@ -708,6 +753,9 @@ func _success(I: float, formula: String) -> void:
 
 func _turn_tv_on() -> void:
 	tv_on = true
+	Sfx.play("tv_on", -4.0)
+	Sfx.set_music_volume(-26.0, 1.0)
+	get_tree().create_timer(0.6).timeout.connect(func(): Sfx.play_tv("cartoon", -8.0))
 	var tv := MaterialLibrary.get_material("tv_screen") as ShaderMaterial
 	var tw := create_tween()
 	tw.tween_method(func(v: float):

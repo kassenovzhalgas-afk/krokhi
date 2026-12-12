@@ -11,7 +11,7 @@ uniform float roughness_base = 0.38;
 uniform float weave_scale = 3.2;      // нитей на мм
 uniform float weave_amount = 0.16;
 uniform float normal_strength = 0.55;
-uniform float clearcoat_amount = 0.4;
+uniform float clearcoat_amount = 0.2;
 uniform float dust_amount = 0.22;
 // для дорожек: подсветка «бегущего тока» вдоль UV.x (мм)
 uniform float powered = 0.0;
@@ -85,7 +85,7 @@ void fragment() {
 	ROUGHNESS = clamp(roughness_base + orange_peel * 0.08 + dust * 0.4, 0.05, 1.0);
 	SPECULAR = 0.5;
 	CLEARCOAT = clearcoat_amount * (1.0 - dust * 0.8);
-	CLEARCOAT_ROUGHNESS = 0.16 + dust * 0.3;
+	CLEARCOAT_ROUGHNESS = 0.34 + dust * 0.3;
 
 	if (is_trace && powered > 0.001) {
 		float s = fract((uv.x - TIME * flow_speed) / flow_spacing);

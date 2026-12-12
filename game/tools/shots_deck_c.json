@@ -1,0 +1,13 @@
+{"shots": [
+  {"name": "s01_title", "call": "dev_menu", "args": ["main"], "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 160},
+  {"name": "c_hide", "call": "dev_menu", "args": [""], "frames": 5},
+  {"name": "s11_led", "call": "dev_skip", "args": ["success"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 190},
+  {"name": "s11b_led", "frames": 60},
+  {"name": "s12_rings", "frames": 170},
+  {"name": "s12b_rings", "frames": 60},
+  {"name": "s13_tv", "frames": 120},
+  {"name": "s13b_tv", "frames": 120},
+  {"name": "s13c_tv", "frames": 200},
+  {"name": "s14_end", "frames": 1600},
+  {"name": "s14b_end", "frames": 400}
+]}

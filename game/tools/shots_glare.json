@@ -1,0 +1,6 @@
+{"shots": [
+  {"name": "gl0", "call": "dev_hud", "args": [false], "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 60},
+  {"name": "gl1", "call": "dev_set", "args": ["Headlamp", "light_energy", 0.0], "frames": 20},
+  {"name": "gl2", "call": "dev_set", "args": ["Moon", "light_energy", 0.0], "frames": 20},
+  {"name": "gl3", "call": "dev_set", "args": ["LampGlow", "light_energy", 0.0], "frames": 20}
+]}

@@ -1,0 +1,8 @@
+{"shots": [
+  {"name": "i1", "call": "dev_start", "frames": 100},
+  {"name": "i2", "frames": 140},
+  {"name": "i3", "frames": 200},
+  {"name": "i4", "frames": 260},
+  {"name": "i5", "frames": 260},
+  {"name": "i6", "frames": 300}
+]}
