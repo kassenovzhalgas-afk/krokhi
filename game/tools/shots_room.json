@@ -1,0 +1,8 @@
+{"frames": 70, "shots": [
+ {"name": "room_1_spawn", "call": "dev_hud", "args": [false], "hero": [-22, 0.6, 90], "hero_yaw": 180, "cam": [-30, 9, 104], "look": [-14, 3, 76], "focus": 18},
+ {"name": "room_2_overview", "hero": [-22, 0.6, 90], "hero_yaw": 180, "cam": [150, 190, 140], "look": [-20, 30, -40], "focus": 260},
+ {"name": "room_3_window", "hero": [10, 0.6, 20], "hero_yaw": 180, "cam": [60, 60, 120], "look": [20, 120, -150], "focus": 250},
+ {"name": "room_4_bed", "hero": [-110, 46.6, -10], "hero_yaw": 200, "cam": [-60, 80, 30], "look": [-130, 50, -90], "focus": 110},
+ {"name": "room_5_desk", "hero": [125, 75.4, -50], "hero_yaw": 90, "cam": [70, 110, -10], "look": [150, 80, -100], "focus": 100},
+ {"name": "room_6_floor_low", "hero": [-22, 0.6, 90], "hero_yaw": 180, "cam": [-40, 5, 60], "look": [40, 6, -20], "focus": 60}
+]}

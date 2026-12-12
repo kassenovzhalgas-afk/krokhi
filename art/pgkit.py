@@ -65,8 +65,18 @@ class _Table(dict):
         return (isinstance(k, str) and k.startswith("pg:")) or super().__contains__(k)
 
 
-def palettize(objects, table=None, per_island=True, override=None):
-    """override: {имя_объекта: (полоса, низ, верх)} — покрасить весь объект одной полосой."""
+def pg_variant_material(name):
+    m = bpy.data.materials.get(name)
+    if m is None:
+        m = bpy.data.materials.new(name)
+        m.diffuse_color = (1, 1, 1, 1)
+    return m
+
+
+def palettize(objects, table=None, per_island=True, override=None, variant=None):
+    """override: {имя_объекта: (полоса, низ, верх)} — покрасить весь объект одной полосой.
+    variant(имя_объекта, полоса) -> имя копии палитры («pg_fab», «pg_wood») или None:
+    та же палитра, но в игре с фактурой (ткань, древесина)."""
     table = _Table(table or palette.TABLE)
     override = override or {}
     pg = pg_material()
@@ -106,8 +116,7 @@ def palettize(objects, table=None, per_island=True, override=None):
         # новый список материалов: спецматериалы как были + pg в конце
         keep = [n for n in names if n not in table] if ov is None else []
         keep_idx = {n: i for i, n in enumerate(keep)}
-        pg_index = len(keep)
-        any_pg = False
+        pg_names = []
         new_idx = []
         for f in bm.faces:
             n = names[f.material_index] if f.material_index < len(names) else ""
@@ -116,6 +125,9 @@ def palettize(objects, table=None, per_island=True, override=None):
                 new_idx.append(keep_idx.get(n, 0))
                 continue
             strip, lo, hi = spec
+            vname = (variant(o.name, strip) if variant else None) or PG
+            if vname not in pg_names:
+                pg_names.append(vname)
             uu = palette.u(strip)
             for lp in f.loops:
                 vi = lp.vert.index
@@ -123,16 +135,15 @@ def palettize(objects, table=None, per_island=True, override=None):
                 h = zmax[k] - zmin[k]
                 t = (zw[vi] - zmin[k]) / h if h > 1e-5 else 1.0
                 lp[uvl].uv = (uu, lo + (hi - lo) * t)
-            new_idx.append(pg_index)
-            any_pg = True
+            new_idx.append(len(keep) + pg_names.index(vname))
         bm.to_mesh(me)
         bm.free()
         mats = [bpy.data.materials.get(n) for n in keep]
         me.materials.clear()
         for mm in mats:
             me.materials.append(mm)
-        if any_pg:
-            me.materials.append(pg)
+        for vn in pg_names:
+            me.materials.append(pg if vn == PG else pg_variant_material(vn))
         if len(me.materials) == 0:
             me.materials.append(pg)
         me.polygons.foreach_set("material_index", new_idx)

@@ -95,3 +95,39 @@ static func make_camera_attributes(quality: int) -> CameraAttributesPractical:
 	a.dof_blur_near_transition = 2.4
 	a.dof_blur_amount = 0.085
 	return a
+
+
+## Детская (1 = 1 см): ночь, луна в окно с объёмным лучом, тёплые огоньки,
+## глубина резкости мягче — комнату должно быть видно целиком.
+static func tune_room(e: Environment, a: CameraAttributesPractical, quality: int) -> void:
+	e.background_color = Color(0.02, 0.02, 0.06)
+	e.ambient_light_color = Color(0.42, 0.30, 0.66)
+	e.ambient_light_energy = 0.34
+	e.tonemap_exposure = 1.12
+	e.ssao_radius = 3.2
+	e.ssao_intensity = 2.2
+	e.ssil_radius = 14.0
+	e.ssr_fade_out = 4.0
+	e.ssr_depth_tolerance = 1.0
+	e.sdfgi_min_cell_size = 0.5
+	e.sdfgi_cascades = 4
+	e.sdfgi_energy = 0.8
+	e.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_100_PERCENT
+	e.fog_light_color = Color(0.24, 0.15, 0.36)
+	e.fog_light_energy = 0.45
+	e.fog_density = 0.00045
+	e.fog_aerial_perspective = 0.0
+	e.fog_sun_scatter = 0.15
+	e.volumetric_fog_density = 0.0006
+	e.volumetric_fog_albedo = Color(0.9, 0.86, 1.0)
+	e.volumetric_fog_anisotropy = 0.6
+	e.volumetric_fog_length = 460.0
+	e.volumetric_fog_detail_spread = 2.2
+	e.volumetric_fog_ambient_inject = 0.0
+	e.glow_hdr_threshold = 0.9
+	e.adjustment_saturation = 1.18
+	a.dof_blur_far_distance = 95.0
+	a.dof_blur_far_transition = 260.0
+	a.dof_blur_near_distance = 2.4
+	a.dof_blur_near_transition = 1.8
+	a.dof_blur_amount = 0.06

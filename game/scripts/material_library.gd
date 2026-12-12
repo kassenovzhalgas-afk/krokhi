@@ -58,6 +58,54 @@ static func noise_normal(scale: float, strength: float, seed := 1) -> NoiseTextu
 	return t
 
 
+## Ворс ковра: «ячейки» Вороного — круглые бугорки-петельки.
+static func _cell_normal(freq: float, strength: float, seed := 1) -> NoiseTexture2D:
+	var key := "c_%s_%s_%s" % [freq, strength, seed]
+	if _noise_cache.has(key):
+		return _noise_cache[key]
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_CELLULAR
+	n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	n.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN_SQUARED
+	n.frequency = freq
+	n.seed = seed
+	n.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var t := NoiseTexture2D.new()
+	t.width = 512
+	t.height = 512
+	t.seamless = true
+	t.as_normal_map = true
+	t.bump_strength = strength
+	t.noise = n
+	_noise_cache[key] = t
+	return t
+
+
+## Волокна дерева: полосы разной ширины и яркости (растягиваются вдоль доски в шейдере).
+static func _grain_gray() -> NoiseTexture2D:
+	if _noise_cache.has("grain"):
+		return _noise_cache["grain"]
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.012
+	n.seed = 31
+	n.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	n.fractal_octaves = 4
+	n.fractal_gain = 0.55
+	var t := NoiseTexture2D.new()
+	t.width = 512
+	t.height = 512
+	t.seamless = true
+	t.noise = n
+	var g := Gradient.new()
+	g.set_color(0, Color(0.62, 0.62, 0.62))
+	g.set_color(1, Color(1.0, 1.0, 1.0))
+	g.add_point(0.55, Color(0.9, 0.9, 0.9))
+	t.color_ramp = g
+	_noise_cache["grain"] = t
+	return t
+
+
 static func noise_gray(scale: float, seed := 3, low := 0.0, high := 1.0) -> NoiseTexture2D:
 	var key := "g_%s_%s_%s_%s" % [scale, seed, low, high]
 	if _noise_cache.has(key):
@@ -111,6 +159,8 @@ static func _metal(color: Color, rough: float, micro_scale := 0.6, strength := 2
 
 
 static func _make(key: String) -> Material:
+	if key.begins_with("pr_"):
+		return PlayroomMaterials.make(key)
 	if key.begins_with("band_"):
 		var c: Color = BAND_COLORS.get(key.substr(5), Color.MAGENTA)
 		var b := _std(c, 0.32, 1.0 if key in ["band_gold", "band_silver"] else 0.0)
@@ -131,6 +181,28 @@ static func _make(key: String) -> Material:
 			pg.rim = 0.2
 			pg.rim_tint = 0.55
 			return pg
+		"pg_fab":
+			# ткань (ковёр, одеяло, подушки, шторы, плюш): ворс-бугорки + мелкие волокна, мягкий «sheen»
+			var fab := _shader("res://shaders/pg_detail.gdshader", {
+				"top_scale": Vector2(0.2, 0.2), "side_scale": Vector2(0.2, 0.2), "micro_scale": 2.7,
+				"normal_strength": 0.75, "micro_strength": 0.9, "gray_amount": 0.3, "rough": 0.96,
+				"rough_var": 0.04, "spec": 0.08, "rim_amount": 0.0, "rim_tint_amount": 0.85, "sheen": 0.6})
+			fab.set_shader_parameter("palette", _tex("res://assets/textures/palette.png"))
+			fab.set_shader_parameter("nmap", noise_normal(0.07, 5.0, 11))
+			fab.set_shader_parameter("nmap2", noise_normal(0.2, 7.0, 12))
+			fab.set_shader_parameter("gmap", noise_gray(0.006, 13, 0.55, 1.0))
+			return fab
+		"pg_wood":
+			# дерево (пол, мебель, рельсы): длинные волокна вдоль X (сверху) и вдоль Y (на боках)
+			var wd := _shader("res://shaders/pg_detail.gdshader", {
+				"top_scale": Vector2(0.006, 0.12), "side_scale": Vector2(0.12, 0.006), "micro_scale": 3.0,
+				"normal_strength": 0.5, "micro_strength": 0.25, "gray_amount": 0.42, "rough": 0.5,
+				"rough_var": 0.3, "spec": 0.42, "rim_amount": 0.0, "rim_tint_amount": 0.6, "sheen": 0.0})
+			wd.set_shader_parameter("palette", _tex("res://assets/textures/palette.png"))
+			wd.set_shader_parameter("nmap", noise_normal(0.035, 2.5, 21))
+			wd.set_shader_parameter("nmap2", noise_normal(0.05, 1.5, 22))
+			wd.set_shader_parameter("gmap", _grain_gray())
+			return wd
 		"pg_hero":
 			# та же палитра, но у героя сильнее каёмка и мягче блик — силуэт читается на любом фоне
 			var ph := StandardMaterial3D.new()

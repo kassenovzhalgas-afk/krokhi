@@ -10,6 +10,9 @@ var hud: Hud
 var episode: Episode1
 var menu: Menu
 var select: HeroSelect
+## Открытый мир: детская (1 = 1 см). «Внутри устройства» — свой уровень (пульт: 1 = 1 мм).
+var playroom: Playroom
+var area := "room"
 
 
 func _ready() -> void:
@@ -35,6 +38,12 @@ func _ready() -> void:
 	episode.name = "Episode"
 	add_child(episode)
 	episode.setup(self)
+	playroom = Playroom.new()
+	playroom.name = "Playroom"
+	add_child(playroom)
+	set_area("room")
+	var sp := playroom.spawn_point()
+	hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
 	hud.bind(self)
 	menu = Menu.new()
 	menu.name = "Menu"
@@ -110,10 +119,30 @@ func _on_select_cancelled() -> void:
 	episode.menu_idle(true)
 
 
+## Где сейчас крохи: «room» — детская, «remote» — внутри пульта.
+## Неактивный мир убирается из дерева целиком (свет, коллизии, обработка).
+func set_area(a: String) -> void:
+	area = a
+	if a == "room":
+		if level.is_inside_tree():
+			remove_child(level)
+		if not playroom.is_inside_tree():
+			add_child(playroom)
+	else:
+		if playroom.is_inside_tree():
+			remove_child(playroom)
+		if not level.is_inside_tree():
+			add_child(level)
+	if world_env:
+		_apply_quality(Game.quality)
+
+
 ## Пресеты графики: окружение, глубина резкости, масштаб рендера и тени.
 func _apply_quality(q: int) -> void:
 	world_env.environment = Visuals.make_environment(q)
 	rig.attributes = Visuals.make_camera_attributes(q)
+	if area == "room":
+		Visuals.tune_room(world_env.environment, rig.attributes, q)
 	rig.camera.attributes = rig.attributes
 	if rig.cut_cam:
 		rig.cut_cam.attributes = rig.attributes
@@ -308,6 +337,19 @@ func dev_task(text: String) -> void:
 
 func dev_face(face: int) -> void:
 	level.screens_react(face, 999.0)
+
+
+func dev_env(prop: String, value) -> void:
+	world_env.environment.set(prop, value)
+	print("dev_env ", prop, " = ", value)
+
+
+func dev_area(a: String) -> void:
+	set_area(a)
+
+
+func dev_fixed(id: String, on := true) -> void:
+	playroom.set_fixed(id, on)
 
 
 func dev_beacons(on: bool) -> void:
