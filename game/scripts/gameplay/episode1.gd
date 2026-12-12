@@ -673,6 +673,8 @@ func _burn(I: float, formula: String) -> void:
 	Fx.flash(level, p_led_die, Color(1.0, 0.9, 0.8), 14.0, 40.0, 0.6)
 	level.flicker(1.3)
 	level.screens_react(7, 5.0)   # «умер»
+	hud.express("surprised", 2.5)
+	anim.express("surprised", 1.2)
 	Sfx.play("burn", 0.0)
 	Fx.sparks(level, p_led_die, 60, 14.0)
 	var smoke := Fx.smoke(level, p_led_die + Vector3(0, 1.0, 0), 34, 1.5)
@@ -699,6 +701,8 @@ func _burn(I: float, formula: String) -> void:
 func _dim(I: float, formula: String) -> void:
 	await _led_cam()
 	level.screens_react(6, 5.0)   # грустная
+	hud.express("sad", 3.0)
+	anim.express("sad", 2.0)
 	_set_power(0.25)
 	hud.show_current("%s мА" % _ma(I), -1, formula)
 	_led(0.35)
@@ -721,6 +725,8 @@ func _success(I: float, formula: String) -> void:
 	hud.set_task("")
 	await _led_cam()
 	level.screens_react(5, 9.0)   # влюблённая
+	hud.express("laugh", 4.0)
+	anim.express("laugh", 3.0)
 	_set_power(1.0)
 	hud.show_current("%s мА" % _ma(I), 0, formula)
 	var pulsing := true

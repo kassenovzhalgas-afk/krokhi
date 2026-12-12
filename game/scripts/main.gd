@@ -34,6 +34,7 @@ func _ready() -> void:
 	episode.name = "Episode"
 	add_child(episode)
 	episode.setup(self)
+	hud.bind(self)
 	menu = Menu.new()
 	menu.name = "Menu"
 	add_child(menu)
@@ -195,6 +196,10 @@ func dev_start() -> void:
 
 func dev_hud(on: bool) -> void:
 	hud.visible = on
+
+
+func dev_hud_call(method: String, args := []) -> void:
+	hud.callv(method, args)
 
 
 func dev_set(node_name: String, prop: String, value) -> void:

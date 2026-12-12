@@ -1,0 +1,11 @@
+{"frames": 50, "shots": [
+  {"name": "u1_play", "frames": 90},
+  {"name": "u2_prompt", "call": "dev_hud_call", "args": ["show_prompt", ["E", "Взять провод"]], "frames": 30},
+  {"name": "u3_dialog", "call": "dev_say", "frames": 80},
+  {"name": "u3b", "call": "dev_hud_call", "args": ["skip_all", []], "frames": 5},
+  {"name": "u4_meter", "call": "dev_hud_call", "args": ["show_current", ["18 мА", 0, "(3 В − 1,2 В) : 100 Ом = 0,018 А"]], "frames": 50},
+  {"name": "u5_toast", "call": "dev_hud_call", "args": ["show_toast", ["Новый резистор — 100 Ом"]], "frames": 30},
+  {"name": "u6_notebook", "call": "dev_notebook", "args": [true], "frames": 40},
+  {"name": "u6b", "call": "dev_notebook", "args": [false], "frames": 20},
+  {"name": "u7_end", "call": "dev_hud_call", "args": ["show_end", ["Время ремонта 4:12  ·  сгорело резисторов: 1"]], "frames": 90}
+]}

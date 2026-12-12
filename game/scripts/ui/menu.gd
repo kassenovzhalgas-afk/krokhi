@@ -23,20 +23,15 @@ var _quality_label: Label
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var base: FontFile = load("res://assets/fonts/Inter.woff2")
-	font = FontVariation.new()
-	font.base_font = base
-	font.variation_opentype = {"wght": 480}
-	font_bold = FontVariation.new()
-	font_bold.base_font = base
-	font_bold.variation_opentype = {"wght": 780}
+	font = UiKit.font(520)
+	font_bold = UiKit.font(800, 2)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.theme = _theme()
 	add_child(root)
 	dim_bg = ColorRect.new()
 	dim_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim_bg.color = Color(0.01, 0.015, 0.04, 0.55)
+	dim_bg.color = Color(0.03, 0.02, 0.07, 0.6)
 	root.add_child(dim_bg)
 	_build_main()
 	_build_pause()
@@ -52,20 +47,22 @@ func _theme() -> Theme:
 	t.default_font = font
 	t.default_font_size = 24
 	t.set_color("font_color", "Label", C_TEXT)
-	var normal := _box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.1))
-	var hover := _box(Color(1.0, 0.72, 0.25, 0.22), Color(1.0, 0.72, 0.25, 0.8))
-	var pressed := _box(Color(1.0, 0.72, 0.25, 0.4), Color(1.0, 0.8, 0.4, 1.0))
+	# пункты меню как в больших играх: без рамок; выбранный — янтарная полоса слева и мягкая подсветка
+	var normal := _box(Color(1, 1, 1, 0.0), Color(0, 0, 0, 0), 0)
+	var hover := _box(Color(1.0, 0.71, 0.24, 0.13), C_AMBER, 4)
+	var pressed := _box(Color(1.0, 0.71, 0.24, 0.28), Color(1.0, 0.84, 0.5), 4)
 	for st in ["normal", "disabled"]:
 		t.set_stylebox(st, "Button", normal)
 	t.set_stylebox("hover", "Button", hover)
 	t.set_stylebox("focus", "Button", hover)
 	t.set_stylebox("pressed", "Button", pressed)
 	t.set_stylebox("hover_pressed", "Button", pressed)
-	t.set_color("font_color", "Button", C_TEXT)
-	t.set_color("font_hover_color", "Button", Color.WHITE)
-	t.set_color("font_focus_color", "Button", Color.WHITE)
+	t.set_color("font_color", "Button", Color(C_TEXT, 0.82))
+	t.set_color("font_hover_color", "Button", Color(1.0, 0.87, 0.62))
+	t.set_color("font_focus_color", "Button", Color(1.0, 0.87, 0.62))
 	t.set_color("font_pressed_color", "Button", Color.WHITE)
-	t.set_font_size("font_size", "Button", 26)
+	t.set_font("font", "Button", UiKit.font(640))
+	t.set_font_size("font_size", "Button", 28)
 	# ползунки
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(1, 1, 1, 0.12)
@@ -96,32 +93,28 @@ func _knob() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-func _box(bg: Color, border: Color) -> StyleBoxFlat:
+func _box(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
-	s.set_corner_radius_all(14)
-	s.set_border_width_all(2)
+	s.corner_radius_top_right = 14
+	s.corner_radius_bottom_right = 14
+	s.corner_radius_top_left = 3
+	s.corner_radius_bottom_left = 3
+	s.border_width_left = left
 	s.border_color = border
-	s.content_margin_left = 28
+	s.anti_aliasing = true
+	s.content_margin_left = 26
 	s.content_margin_right = 28
-	s.content_margin_top = 12
-	s.content_margin_bottom = 12
+	s.content_margin_top = 10
+	s.content_margin_bottom = 10
 	return s
 
 
 func _panel() -> PanelContainer:
 	var p := PanelContainer.new()
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.035, 0.045, 0.085, 0.86)
-	s.set_corner_radius_all(24)
-	s.set_border_width_all(1)
-	s.border_color = Color(1, 1, 1, 0.09)
-	s.shadow_color = Color(0, 0, 0, 0.45)
+	var s := UiKit.panel(UiKit.INK_DEEP, 26, 44.0)
 	s.shadow_size = 30
-	s.content_margin_left = 44
-	s.content_margin_right = 44
-	s.content_margin_top = 34
-	s.content_margin_bottom = 34
+	s.shadow_color = Color(0, 0, 0.02, 0.5)
 	p.add_theme_stylebox_override("panel", s)
 	return p
 
@@ -139,7 +132,8 @@ func _label(text: String, size: int, color := C_TEXT, f: Font = null) -> Label:
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(380, 62)
+	b.custom_minimum_size = Vector2(380, 58)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.focus_mode = Control.FOCUS_ALL
 	b.pressed.connect(func():
 		Sfx.play("ui_select", -6.0)
@@ -176,12 +170,12 @@ func _build_main() -> void:
 	v.offset_right = 720
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 14)
-	var t := _label("КРОХИ", 150, Color(1.0, 0.78, 0.35), font_bold)
+	var t := _label("КРОХИ", 140, Color(1.0, 0.8, 0.4), UiKit.font(880, 10))
 	t.add_theme_color_override("font_shadow_color", Color(1.0, 0.45, 0.1, 0.5))
 	t.add_theme_constant_override("shadow_offset_x", 0)
 	t.add_theme_constant_override("shadow_offset_y", 0)
 	t.add_theme_constant_override("shadow_outline_size", 30)
-	var s := _label("Эпизод 1 · Пульт", 34, C_TEXT)
+	var s := UiKit.caption("Эпизод 1  ·  Пульт", 22, C_TEXT)
 	var tag := _label("Маленькие мастера чинят большие вещи — изнутри.", 22, C_DIM)
 	v.add_child(t)
 	v.add_child(s)
