@@ -1,0 +1,5 @@
+{"shots": [
+  {"name": "c0", "call": "dev_hud", "args": [false], "frames": 20},
+  {"name": "cover_a", "hero": [-4, 0.1, 60], "hero_yaw": 200, "cam": [1.5, 3.6, 47.5], "look": [-1.5, 2.2, 62.0], "focus": 13.9, "frames": 90},
+  {"name": "cover_b", "hero": [-4, 0.1, 60], "hero_yaw": 200, "cam": [0.8, 2.9, 51.5], "look": [-2.2, 2.1, 62.0], "focus": 9.9, "frames": 60}
+]}
