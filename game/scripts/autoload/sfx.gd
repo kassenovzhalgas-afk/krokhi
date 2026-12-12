@@ -7,6 +7,9 @@ const NAMES := [
 	"step_1", "step_2", "step_3", "step_4", "jump", "land", "pickup", "throw", "clink", "desolder",
 	"solder", "power_click", "burn", "dim", "ir_pulse", "tv_on", "radio", "notebook", "ui_select",
 	"ui_back", "success", "fail", "music_lullaby", "cartoon", "ambience_room",
+	"tp_charge", "tp_out", "tp_in", "lid_open", "dive", "star", "glitch", "glitch_short", "villain_drone",
+	"villain_laugh", "zap", "unlock", "beep", "key_click", "train_whistle", "toy_motor", "chime_up",
+	"xylo_0", "xylo_1", "xylo_2", "xylo_3", "xylo_4", "xylo_5", "xylo_6", "xylo_7",
 ]
 
 var streams := {}

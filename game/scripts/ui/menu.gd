@@ -186,7 +186,7 @@ func _build_main() -> void:
 	_logo.centered = false
 	_logo.tilt = 0.05
 	v.add_child(_logo)
-	var rib := UiFx.Ribbon.new("ЭПИЗОД 1  ·  ПУЛЬТ", 23)
+	var rib := UiFx.Ribbon.new("ЭПИЗОД 1  ·  ДЕТСКАЯ", 23)
 	rib.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(rib)
 	v.add_child(_spacer(6))
@@ -353,7 +353,7 @@ func _fill_pause() -> void:
 	var task := ""
 	if main and main.get("hud"):
 		task = main.hud.current_task()
-	_pause_task.text = task if task != "" else "Почини пульт изнутри"
+	_pause_task.text = task if task != "" else "Почини технику в детской"
 	_pause_name.text = Game.hero_name().to_upper()
 	_pause_name.add_theme_color_override("font_color", UiKit.hero_tint().lightened(0.12))
 	_pause_quip.text = str(Game.hero_info().get("quip", ""))
@@ -544,7 +544,7 @@ func _build_controls() -> void:
 	var t := UiKit.title("КАК ИГРАТЬ", 56, UiKit.CREAM, 1.5)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var story := UiKit.label("Ты — кроха-мастер размером с рисинку. Пульт от телевизора сломался,\nи чинить его нужно изнутри: паяльником, проводами и законом Ома.", 22, UiKit.DIM, UiKit.toy(0.45))
+	var story := UiKit.label("Глюк переломал всю технику в детской. Ты — кроха-мастер размером с рисинку:\nснимай крышку, залезай внутрь и чини паяльником, проводами и законом Ома.", 22, UiKit.DIM, UiKit.toy(0.45))
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(story)
 	var grid := GridContainer.new()
@@ -554,8 +554,9 @@ func _build_controls() -> void:
 	var rows := [
 		[["W", "A", "S", "D"], "ходить"], [["МЫШЬ"], "крутить камеру"],
 		[["КОЛЁСИКО"], "камера ближе / дальше"], [["ПРОБЕЛ"], "прыжок"],
-		[["E"], "взять · припаять · выпаять"], [["Q"], "бросить то, что несёшь"],
-		[["TAB"], "тетрадь с законом Ома"], [["H"], "подсказка"],
+		[["E"], "взять · припаять · снять крышку"], [["Q"], "бросить то, что несёшь"],
+		[["M"], "карта поломок · телепорт"], [["TAB"], "тетрадь с законом Ома"],
+		[["H"], "подсказка"],
 		[["ENTER"], "следующая реплика"], [["ESC"], "пауза"],
 	]
 	for r in rows:

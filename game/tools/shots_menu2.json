@@ -1,0 +1,5 @@
+{"frames": 60, "shots": [
+ {"name": "mn_1_menu", "call": "dev_menu", "args": ["main"], "frames": 200},
+ {"name": "mn_2_select", "call": "dev_select", "args": ["Stella"], "frames": 150},
+ {"name": "mn_3_confirm", "call": "dev_select_confirm", "frames": 260}
+]}

@@ -13,6 +13,10 @@ var select: HeroSelect
 ## Открытый мир: детская (1 = 1 см). «Внутри устройства» — свой уровень (пульт: 1 = 1 мм).
 var playroom: Playroom
 var area := "room"
+var world: OpenWorld
+var mode := "menu"              ## menu — главное меню, room — детская, device — внутри устройства
+var device_id := ""
+var _device_t0 := 0.0
 
 
 func _ready() -> void:
@@ -38,6 +42,9 @@ func _ready() -> void:
 	episode.name = "Episode"
 	add_child(episode)
 	episode.setup(self)
+	episode.finished.connect(_on_episode_finished)
+	hero.input_enabled = Dev.is_shooting()
+	hud.fade_rect.color.a = 0.0
 	playroom = Playroom.new()
 	playroom.name = "Playroom"
 	add_child(playroom)
@@ -45,6 +52,11 @@ func _ready() -> void:
 	var sp := playroom.spawn_point()
 	hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
 	hud.bind(self)
+	world = OpenWorld.new()
+	world.name = "OpenWorld"
+	add_child(world)
+	world.setup(self)
+	world.dive_requested.connect(_enter_device)
 	menu = Menu.new()
 	menu.name = "Menu"
 	add_child(menu)
@@ -53,14 +65,14 @@ func _ready() -> void:
 	Game.quality_changed.connect(_apply_quality)
 	_apply_quality(Game.quality)
 	if Dev.is_shooting():
-		pass
+		hud.set_mode("room")
 	elif Game.skip_menu_once:
 		Game.skip_menu_once = false
-		episode.start()
+		_start_room()
 	else:
 		menu.play_pressed.connect(_on_play)
 		menu.show_page("main")
-		episode.menu_idle()
+		world.menu_idle()
 
 
 # Автоподстройка: если в первые секунды игры кадров меньше 30 — графика на ступень ниже.
@@ -70,7 +82,7 @@ var _perf_checks := 0
 
 
 func _process(delta: float) -> void:
-	if Dev.is_shooting() or _perf_checks >= 2 or menu.is_open() or episode.stage in ["menu", "intro"]:
+	if Dev.is_shooting() or _perf_checks >= 2 or menu.is_open() or mode == "menu" or episode.stage == "intro":
 		return
 	_perf_t += delta
 	if _perf_t < 2.0:
@@ -108,7 +120,7 @@ func _on_hero_confirmed(id: String) -> void:
 	if select:
 		select.close()
 		select = null
-	episode.start()
+	_start_room()
 
 
 func _on_select_cancelled() -> void:
@@ -116,7 +128,84 @@ func _on_select_cancelled() -> void:
 		select.close()
 		select = null
 	menu.show_page("main")
-	episode.menu_idle(true)
+	world.menu_idle(true)
+
+
+## Детская: кроха у лагеря, камера за спиной, дальше — открытый мир.
+func _start_room() -> void:
+	mode = "room"
+	world.stop_menu()
+	set_area("room")
+	var sp := playroom.spawn_point()
+	hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
+	hero.velocity = Vector3.ZERO
+	world._snap_camera(sp.origin, sp.origin + hero.forward() * 10.0)
+	rig.cutscene_release(0.0)
+	Sfx.play_music("music_lullaby", -13.0, 3.0)
+	if not Sfx.ambience.playing:
+		Sfx.play_ambience(-8.0, 3.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	hud.fade_to(0.0, 1.0)
+	world.start()
+
+
+## Кроха залез внутрь устройства (OpenWorld.dive уже закрыл экран шторкой).
+func _enter_device(id: String) -> void:
+	mode = "device"
+	device_id = id
+	_device_t0 = Time.get_ticks_msec() / 1000.0
+	if id == "remote":
+		if episode.stage != "menu":
+			_fresh_remote()
+		set_area("remote")
+		hud.set_mode("episode")
+		episode.begin_dive()
+	else:
+		# внутренности остальных устройств — следующий этап
+		await get_tree().create_timer(0.4).timeout
+		hud.show_toast("Внутри «%s» — скоро!" % TaskDefs.get_task(id).get("title", id), 2.5)
+		_leave_device(id, false, 0, 0.0)
+
+
+func _on_episode_finished(fixed: bool, mistakes: int) -> void:
+	_leave_device("remote", fixed, mistakes, Time.get_ticks_msec() / 1000.0 - _device_t0)
+
+
+## Повторная починка пульта: новая плата и новый эпизод (старые — со всеми впаянными деталями).
+func _fresh_remote() -> void:
+	var old_level := level
+	var old_ep := episode
+	if old_level.is_inside_tree():
+		remove_child(old_level)
+	old_level.queue_free()
+	remove_child(old_ep)
+	old_ep.queue_free()
+	level = (load("res://scenes/levels/remote.tscn") as PackedScene).instantiate() as Node3D
+	level.name = "Level"
+	add_child(level)
+	episode = Episode1.new()
+	episode.name = "Episode"
+	add_child(episode)
+	episode.setup(self)
+	episode.finished.connect(_on_episode_finished)
+	hud.level = level
+	hud.episode = episode
+	hud.minimap._L = {}
+	hud.minimap._keys.clear()
+
+
+## Выход из устройства: обратно в детскую, а если починил — итоги со звёздами.
+func _leave_device(id: String, fixed: bool, mistakes: int, secs: float) -> void:
+	await hud.fade_to(1.0, 0.45)
+	episode.active = false
+	set_area("room")
+	mode = "room"
+	rig.cutscene_release(0.0)
+	await world.come_back(id)
+	await hud.fade_to(0.0, 0.6)
+	if fixed:
+		await world.finish_repair(id, mistakes, secs)
 
 
 ## Где сейчас крохи: «room» — детская, «remote» — внутри пульта.
@@ -155,15 +244,16 @@ func _apply_quality(q: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if not menu.is_open() and episode.stage != "menu":
+		if not menu.is_open() and mode != "menu" and not world.map.is_open and not world.stars.is_open:
 			menu.set_paused(true)
 			get_viewport().set_input_as_handled()
 
 
 func _input(event: InputEvent) -> void:
 	# клик по окну во время игры снова захватывает мышь (после Alt+Tab и т.п.)
-	if event is InputEventMouseButton and event.pressed and not menu.is_open() \
-			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and episode.stage != "menu":
+	if event is InputEventMouseButton and event.pressed and not menu.is_open() and mode != "menu" \
+			and not world.map.is_open and not world.stars.is_open and select == null \
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -233,9 +323,11 @@ func dev_menu(p: String) -> void:
 	if p == "":
 		menu.hide_all()
 		return
-	if p == "main" and episode.stage != "menu":
-		episode.stage = "menu"
-		episode.menu_idle()
+	if p == "main":
+		world.active = false
+	if p == "main" and mode != "menu":
+		mode = "menu"
+		world.menu_idle()
 	# как в настоящем запуске: «Играть» ведёт на выбор героя
 	if p == "main" and not menu.play_pressed.is_connected(_on_play):
 		menu.play_pressed.connect(_on_play)
@@ -251,16 +343,50 @@ func dev_fps(tag := "") -> void:
 
 
 func dev_start() -> void:
-	episode.stage = "menu"
+	mode = "menu"
 	menu.hide_all()
 	_on_hero_confirmed(Game.hero_id)
+
+
+## Сразу в детскую (без меню и выбора героя).
+func dev_room() -> void:
+	menu.hide_all()
+	hud.fade_rect.color.a = 0.0
+	_start_room()
+
+
+func dev_map(on := true, focus := "") -> void:
+	if on:
+		world.open_map(focus)
+	else:
+		world.map.close()
+
+
+func dev_map_select(id: String) -> void:
+	world.map.select(id)
+
+
+func dev_teleport(id: String) -> void:
+	world.teleport_to(id)
+
+
+func dev_lid(id: String, on := true) -> void:
+	world.open_lid(id, on)
+
+
+func dev_stars(id: String, mistakes := 0, secs := 60.0) -> void:
+	world.finish_repair(id, mistakes, secs)
+
+
+func dev_track(id: String) -> void:
+	Progress.tracked = id
 
 
 ## Экран выбора героя для съёмки: id — кого выбрать заранее (без сохранения).
 func dev_select(id := "") -> void:
 	if id != "":
 		Game.hero_id = id
-	episode.stage = "menu"
+	mode = "menu"
 	hero.input_enabled = false
 	menu.hide_all()
 	_on_play()
@@ -346,6 +472,8 @@ func dev_env(prop: String, value) -> void:
 
 func dev_area(a: String) -> void:
 	set_area(a)
+	episode.active = a == "remote"
+	hud.set_mode("episode" if a == "remote" else "room")
 
 
 func dev_fixed(id: String, on := true) -> void:
@@ -354,3 +482,12 @@ func dev_fixed(id: String, on := true) -> void:
 
 func dev_beacons(on: bool) -> void:
 	Dev.beacons = on
+
+
+func dev_dive(id: String) -> void:
+	world.dive(id)
+
+
+func dev_finish(mistakes := 0) -> void:
+	episode.active = false
+	episode.finished.emit(true, mistakes)

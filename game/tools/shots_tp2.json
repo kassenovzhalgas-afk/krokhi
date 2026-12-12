@@ -1,0 +1,8 @@
+{"frames": 60, "shots": [
+ {"name": "tq_0", "call": "dev_room", "frames": 100},
+ {"name": "tq_1_charge", "call": "dev_teleport", "args": ["flashlight"], "frames": 50},
+ {"name": "tq_2_stretch", "frames": 24},
+ {"name": "tq_3_arrive", "frames": 62},
+ {"name": "tq_4_burst", "frames": 10},
+ {"name": "tq_5_done", "frames": 60}
+]}

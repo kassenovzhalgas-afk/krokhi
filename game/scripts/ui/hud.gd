@@ -27,6 +27,8 @@ var quest_dist: Label
 var task_label: Label
 var hints: KeyHints
 var minimap: MiniMap
+var minimap_cap: Label
+var room_map: RoomMiniMap
 var prompt: PromptBubble
 var dialog_shade: TextureRect
 var dialog_box: HBoxContainer
@@ -36,6 +38,7 @@ var dialog_text: RichTextLabel
 var dialog_next: Label
 var speaker: SpeakerBadge
 var fade_rect: ColorRect
+var flash_rect: ColorRect
 var notebook: Control
 var meter: PanelContainer
 var meter_value: Label
@@ -67,6 +70,8 @@ var hero: Node3D
 var rig: Node3D
 var level: Node3D
 var episode: Node
+var world: Node                 ## открытый мир (детская)
+var mode := "episode"           ## «episode» — внутри пульта, «room» — детская
 
 var _queue: Array = []
 var _speaker := ""
@@ -108,6 +113,14 @@ func _ready() -> void:
 	_build_notebook()
 	_build_title()
 	_build_end()
+	flash_rect = ColorRect.new()
+	flash_rect.color = Color(1, 1, 1, 0)
+	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fm := CanvasItemMaterial.new()
+	fm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	flash_rect.material = fm
+	root.add_child(flash_rect)
 	fade_rect = ColorRect.new()
 	fade_rect.color = Color.BLACK
 	fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -123,7 +136,30 @@ func bind(main: Node) -> void:
 	level = main.level
 	episode = main.episode
 	minimap.hud = self
+	room_map.hud = self
 	prompt.hud = self
+
+
+## Вспышка на весь экран (телепорт, нырок в устройство, глитч).
+func flash(col: Color, time := 0.4) -> void:
+	flash_rect.color = col
+	var tw := create_tween()
+	tw.tween_property(flash_rect, "color:a", 0.0, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
+## «room» — детская: мини-карта комнаты, кольцо «починено N из 9», клавиша M.
+## «episode» — внутри устройства: карта платы и шаги ремонта.
+func set_mode(m: String) -> void:
+	mode = m
+	var room := m == "room"
+	minimap.visible = not room
+	minimap_cap.visible = not room
+	room_map.visible = room
+	step_ring.steps = TaskDefs.LIST.size() if room else STEPS.size()
+	step_ring.done = 0
+	step_ring._shown = 0.0
+	_step = -1
+	_refresh_hints()
 
 
 func _make_theme() -> Theme:
@@ -324,7 +360,7 @@ func set_task(text: String) -> void:
 class KeyHints extends Control:
 	## Колонка подсказок: настоящие кейкапы, которые нажимаются вместе с клавишами игрока.
 	const ACT := {"W": "move_forward", "A": "move_left", "S": "move_back", "D": "move_right",
-		"ПРОБЕЛ": "jump", "E": "interact", "Q": "drop", "TAB": "notebook", "ESC": "pause", "H": "hint"}
+		"ПРОБЕЛ": "jump", "E": "interact", "Q": "drop", "TAB": "notebook", "ESC": "pause", "H": "hint", "M": "map"}
 	var rows: Array = []
 	var _press := {}
 
@@ -371,6 +407,11 @@ func _build_hints() -> void:
 
 
 func _refresh_hints() -> void:
+	if mode == "room":
+		hints.rows = [[["W", "A", "S", "D"], "идти"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"],
+			[["M"], "карта поломок"], [["ESC"], "пауза"]]
+		hints.queue_redraw()
+		return
 	var rows := [[["W", "A", "S", "D"], "идти"], [["~wheel"], "колёсико — камера ближе"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"]]
 	rows.append([["TAB"], "тетрадь"] if notebook_unlocked else [["ESC"], "пауза"])
 	hints.rows = rows
@@ -383,7 +424,12 @@ func _build_minimap() -> void:
 	minimap = MiniMap.new()
 	_anchor(minimap, Control.PRESET_BOTTOM_RIGHT, Vector2(-44, -44), Vector2(244, 244))
 	game_ui.add_child(minimap)
+	room_map = RoomMiniMap.new()
+	_anchor(room_map, Control.PRESET_BOTTOM_RIGHT, Vector2(-44, -44), Vector2(260, 260))
+	room_map.visible = false
+	game_ui.add_child(room_map)
 	var cap := _outlined(UiKit.caption("Плата КР-21", 13, Color(UiKit.AMBER, 0.9)), 5)
+	minimap_cap = cap
 	cap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	cap.offset_left = -44 - 244 * 0.5 - 70
 	cap.offset_right = -44 - 244 * 0.5 + 70
@@ -420,6 +466,8 @@ class PromptBubble extends Control:
 		kv *= exp(-17.0 * delta)
 		k += kv * delta
 		if goal <= 0.0 and k < 0.03:
+			if k != 0.0:
+				queue_redraw()
 			k = 0.0
 			kv = 0.0
 			has_pos = false
@@ -684,6 +732,9 @@ func _process(delta: float) -> void:
 
 
 func _update_game_ui(delta: float) -> void:
+	if mode == "room":
+		_update_room_ui(delta)
+		return
 	if episode == null:
 		return
 	var st: String = episode.stage
@@ -711,6 +762,28 @@ func _update_game_ui(delta: float) -> void:
 			var p: Vector3 = t["pos"]
 			var d := Vector2(p.x - hero.global_position.x, p.z - hero.global_position.z).length()
 			quest_dist.text = "до цели  %d мм" % roundi(d) if d > 4.0 else "на месте!"
+
+
+func _update_room_ui(delta: float) -> void:
+	var goal := 0.0
+	if world and world.active and not end_screen.visible:
+		goal = 0.45 if world.busy else 1.0
+	_game_alpha = move_toward(_game_alpha, goal, delta * 2.5)
+	game_ui.modulate.a = _game_alpha
+	var dn := Progress.done_count()
+	if dn != _step:
+		_step = dn
+		step_ring.set_done(dn)
+		step_label.text = "ПОЧИНЕНО  %d / %d" % [dn, TaskDefs.LIST.size()]
+	_dist_t -= delta
+	if _dist_t <= 0.0:
+		_dist_t = 0.15
+		var tp: Variant = world.tracked_pos() if world else null
+		if tp == null or hero == null:
+			quest_dist.text = ""
+		else:
+			var d := Vector2(tp.x - hero.global_position.x, tp.z - hero.global_position.z).length()
+			quest_dist.text = ("до цели  " + WorldMarkers._dist(d)) if d > 8.0 else "на месте!"
 
 
 func _step_of(st: String) -> int:
@@ -1012,7 +1085,13 @@ func _build_title() -> void:
 	root.add_child(chapter)
 
 
-func show_title(hold := 2.6) -> void:
+func show_title(hold := 2.6, cap := "", word := "", sub := "") -> void:
+	if cap != "":
+		chapter_cap.text = cap
+	if word != "":
+		chapter_word.set_text(word)
+	if sub != "":
+		chapter_sub.text = sub
 	chapter.modulate.a = 1.0
 	chapter_word.appear = 0.0
 	chapter_line.k = 0.0

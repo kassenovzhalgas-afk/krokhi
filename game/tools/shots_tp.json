@@ -1,0 +1,12 @@
+{"frames": 60, "shots": [
+ {"name": "tp_0_map", "call": "dev_room", "frames": 110},
+ {"name": "tp_1_mapdone", "call": "dev_map", "args": [true, "flashlight"], "frames": 40},
+ {"name": "tp_2_close", "call": "dev_map", "args": [false, ""], "frames": 30},
+ {"name": "tp_3_charge", "call": "dev_teleport", "args": ["flashlight"], "frames": 45},
+ {"name": "tp_4_stretch", "frames": 28},
+ {"name": "tp_5_fade", "frames": 22},
+ {"name": "tp_6_arrive", "frames": 34},
+ {"name": "tp_7_burst", "frames": 12},
+ {"name": "tp_8_done", "frames": 70},
+ {"name": "tp_9_stars", "call": "dev_stars", "args": ["nightlight", 1, 100.0], "frames": 330}
+]}

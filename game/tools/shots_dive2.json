@@ -1,0 +1,10 @@
+{"frames": 60, "shots": [
+ {"name": "dw_0", "call": "dev_room", "frames": 90},
+ {"name": "dw_1_lid", "hero": [-4.8, 0.6, 75.2], "hero_yaw": 300, "call": "dev_lid", "args": ["remote", true], "frames": 40},
+ {"name": "dw_2_dive", "call": "dev_dive", "args": ["remote"], "frames": 160},
+ {"name": "dw_5_back", "call": "dev_finish", "args": [1], "frames": 150},
+ {"name": "dw_6_rings", "frames": 120},
+ {"name": "dw_7_tv", "frames": 150},
+ {"name": "dw_8_stars", "frames": 260},
+ {"name": "dw_9_after", "call": "dev_key", "args": ["Enter"], "frames": 120}
+]}

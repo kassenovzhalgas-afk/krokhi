@@ -1,0 +1,7 @@
+{"frames": 60, "shots": [
+ {"name": "ow_1_start", "call": "dev_room", "frames": 150},
+ {"name": "ow_2_near", "hero": [-6, 0.6, 73], "hero_yaw": 200, "frames": 40},
+ {"name": "ow_3_lid", "call": "dev_lid", "args": ["remote", true], "frames": 50},
+ {"name": "ow_4_map", "call": "dev_map", "args": [true, ""], "frames": 50},
+ {"name": "ow_5_map_lamp", "call": "dev_map_select", "args": ["lamp"], "frames": 30}
+]}

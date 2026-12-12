@@ -506,6 +506,183 @@ def ambience():
     return x
 
 
+# ---------------------------------------------------------------- открытый мир: телепорт, крышки, Ошибка
+
+def shimmer(d, f0, f1, amp_curve=1.0):
+    """Сверкающий свип: несколько расстроенных синусов плюс искорки."""
+    t = T(d)
+    y = np.zeros_like(t)
+    for k, det in enumerate([1.0, 1.006, 0.994, 2.0, 3.01]):
+        s, _ = sweep(f0 * det, f1 * det, d)
+        y += s * (0.5 if k < 3 else 0.18)
+    trem = 0.7 + 0.3 * np.sin(2 * np.pi * (6 + 14 * t / d) * t)
+    sp = filt(noise(d), lo=4000, hi=11000) * (rng.random(len(t)) > 0.996) * 3.0
+    env = (t / d) ** amp_curve
+    return (y * trem * 0.5 + sp * 0.4) * env
+
+
+def tp_charge():
+    x = shimmer(1.1, 260, 1900, 1.6)
+    x += filt(noise(1.1), lo=200, hi=900) * (T(1.1) / 1.1) ** 2 * 0.25
+    return reverb(fade(x, 0.01, 0.03), wet=0.3, decay=1.4)
+
+
+def tp_out():
+    x = silence(1.4)
+    place(x, whoosh(0.5, 400, 5200) * 1.2, 0.0)
+    for i, n in enumerate([84, 88, 91, 96]):
+        place(x, mbox(midi(n), 1.0, 0.7 - i * 0.1), 0.18 + i * 0.05)
+    b, tb = sweep(90, 40, 0.5)
+    place(x, b * expdec(tb, 0.16) * 0.9, 0.16)
+    return reverb(x, wet=0.35, decay=1.8)
+
+
+def tp_in():
+    x = silence(1.5)
+    w = whoosh(0.45, 5000, 500)
+    place(x, w, 0.0)
+    for i, n in enumerate([96, 91, 88, 84, 79]):
+        place(x, mbox(midi(n), 1.1, 0.6), 0.3 + i * 0.045)
+    b, tb = sweep(120, 45, 0.4)
+    place(x, b * expdec(tb, 0.12) * 1.1 + filt(noise(0.4), lo=60, hi=600) * expdec(tb, 0.08) * 0.6, 0.38)
+    return reverb(x, wet=0.32, decay=1.6)
+
+
+def lid_open():
+    x = silence(0.55)
+    place(x, power_click() * 0.6, 0.0)
+    t = T(0.4)
+    creak = np.sin(2 * np.pi * np.cumsum(220 + 60 * np.sin(2 * np.pi * 9 * t) + 80 * t) / SR)
+    creak = filt(np.sign(creak) * 0.4 + creak * 0.6, lo=300, hi=3000) * att(t, 0.04) * expdec(t, 0.18)
+    place(x, creak * 0.35, 0.06)
+    return fade(x)
+
+
+def dive():
+    x = silence(1.2)
+    place(x, whoosh(0.7, 3000, 300) * 1.1, 0.0)
+    s, t = sweep(900, 140, 0.8)
+    place(x, s * att(t, 0.05) * expdec(t, 0.4) * 0.35, 0.05)
+    place(x, mbox(midi(79), 0.8, 0.5), 0.55)
+    return reverb(x, wet=0.35, decay=1.5)
+
+
+def star(n=84):
+    x = silence(1.4)
+    place(x, mbox(midi(n), 1.2, 1.0), 0.0)
+    place(x, mbox(midi(n + 7), 1.0, 0.5), 0.04)
+    place(x, mbox(midi(n + 12), 0.8, 0.35), 0.08)
+    return reverb(x, wet=0.35, decay=1.8)
+
+
+def glitch(d=0.7, seed=3):
+    r = np.random.default_rng(seed)
+    t = T(d)
+    y = np.zeros_like(t)
+    pos = 0
+    while pos < len(t):
+        seg = int(r.integers(int(0.012 * SR), int(0.07 * SR)))
+        kind = r.integers(0, 4)
+        tt = np.arange(min(seg, len(t) - pos)) / SR
+        if kind == 0:
+            f = r.uniform(80, 1400)
+            piece = np.sign(np.sin(2 * np.pi * f * tt))
+        elif kind == 1:
+            piece = np.round(r.standard_normal(len(tt)) * 3) / 3
+        elif kind == 2:
+            f0 = r.uniform(200, 3000)
+            piece = np.sin(2 * np.pi * np.cumsum(np.linspace(f0, f0 * r.uniform(0.2, 3.0), len(tt))) / SR)
+        else:
+            piece = np.zeros(len(tt))
+        y[pos:pos + len(tt)] = piece * r.uniform(0.3, 1.0)
+        pos += len(tt)
+    # «битая» дискретизация
+    hold = 6
+    y = np.repeat(y[::hold], hold)[:len(t)]
+    return fade(filt(y, lo=60, hi=9000) * (0.6 + 0.4 * np.sin(2 * np.pi * 3 * t)))
+
+
+def villain_drone():
+    d = 4.0
+    t = T(d)
+    y = np.zeros_like(t)
+    for f, a in [(55, 0.6), (55.7, 0.5), (82.4, 0.35), (110.8, 0.2)]:
+        ph = 2 * np.pi * f * t
+        y += a * (2 * (ph / (2 * np.pi) % 1.0) - 1)
+    y = filt(y, lo=30, hi=900)
+    y += glitch(d, 9) * 0.18
+    env = np.minimum(1.0, t / 0.6) * np.minimum(1.0, (d - t) / 0.8)
+    return reverb(y * env, wet=0.3, decay=2.0)
+
+
+def villain_laugh():
+    x = silence(2.2)
+    for i in range(6):
+        s, t = sweep(260 - i * 18, 150 - i * 10, 0.2)
+        e = att(t, 0.01) * expdec(t, 0.09)
+        v = np.sign(s) * 0.5 + s * 0.5
+        place(x, filt(v, lo=150, hi=4000) * e * (1.0 - i * 0.1), i * 0.27)
+        place(x, glitch(0.18, 20 + i) * 0.35, i * 0.27 + 0.05)
+    return reverb(x, wet=0.4, decay=1.8)
+
+
+def zap():
+    x = silence(0.6)
+    place(x, crackles(0.35, 900, lo=1500, hi=9000, seed=7) * 1.2, 0.0)
+    s, t = sweep(2400, 300, 0.25)
+    place(x, s * expdec(t, 0.08) * 0.6, 0.02)
+    return reverb(fade(x), wet=0.2, decay=0.8)
+
+
+def unlock():
+    x = silence(2.4)
+    for i, n in enumerate([72, 76, 79, 84]):
+        place(x, mbox(midi(n), 1.6, 0.85), i * 0.12)
+        place(x, pluck(midi(n - 12), 0.8, 0.4), i * 0.12)
+    for n in [84, 88, 91]:
+        place(x, mbox(midi(n), 1.8, 0.5), 0.55)
+    return reverb(x, wet=0.35, decay=2.0)
+
+
+def beep(f=2400.0, d=0.12):
+    t = T(d)
+    return fade(np.sign(np.sin(2 * np.pi * f * t)) * 0.35 * att(t, 0.003), 0.002, 0.01)
+
+
+def key_click():
+    t = T(0.05)
+    y = filt(noise(0.05), lo=1800, hi=7000) * expdec(t, 0.006) + np.sin(2 * np.pi * 3400 * t) * expdec(t, 0.004) * 0.4
+    return fade(y, 0.0005, 0.005)
+
+
+def train_whistle():
+    d = 1.3
+    t = T(d)
+    y = np.zeros_like(t)
+    for f in [740, 880, 1110]:
+        y += np.sin(2 * np.pi * f * t + 0.3 * np.sin(2 * np.pi * 5 * t))
+    y += filt(noise(d), lo=900, hi=4000) * 0.5
+    env = att(t, 0.08) * np.minimum(1.0, (d - t) / 0.3)
+    return reverb(y * env * 0.4, wet=0.3, decay=1.5)
+
+
+def toy_motor():
+    d = 2.0
+    t = T(d)
+    f = 150 + 6 * np.sin(2 * np.pi * 3 * t)
+    ph = np.cumsum(f) / SR
+    y = (2 * (ph % 1.0) - 1) * 0.5 + np.sign(np.sin(2 * np.pi * ph * 2)) * 0.2
+    y = filt(y, lo=80, hi=2500) + filt(noise(d), lo=2000, hi=6000) * 0.08
+    return y
+
+
+def chime_up():
+    x = silence(1.0)
+    for i, n in enumerate([79, 84]):
+        place(x, mbox(midi(n), 0.8, 0.7), i * 0.08)
+    return reverb(x, wet=0.3, decay=1.2)
+
+
 # ---------------------------------------------------------------- сборка
 
 print("Звуки «Крох» ->", OUT)
@@ -532,4 +709,23 @@ write("fail", fail(), peak=0.6)
 write("music_lullaby", lullaby(), loop=True, peak=0.8)
 write("cartoon", cartoon(), loop=True, peak=0.8)
 write("ambience_room", ambience(), loop=True, peak=0.5)
+write("tp_charge", tp_charge(), peak=0.6)
+write("tp_out", tp_out(), peak=0.8)
+write("tp_in", tp_in(), peak=0.8)
+write("lid_open", lid_open(), peak=0.7)
+write("dive", dive(), peak=0.75)
+write("star", star(84), peak=0.75)
+write("glitch", glitch(0.7, 3), peak=0.7)
+write("glitch_short", glitch(0.25, 5), peak=0.65)
+write("villain_drone", villain_drone(), peak=0.7)
+write("villain_laugh", villain_laugh(), peak=0.8)
+write("zap", zap(), peak=0.8)
+write("unlock", unlock(), peak=0.8)
+write("beep", beep(), peak=0.5)
+write("key_click", key_click(), peak=0.55)
+write("train_whistle", train_whistle(), peak=0.6)
+write("toy_motor", toy_motor(), loop=True, peak=0.5)
+write("chime_up", chime_up(), peak=0.7)
+for i, n in enumerate([72, 74, 76, 77, 79, 81, 83, 84]):
+    write("xylo_%d" % i, reverb(marimba(midi(n + 12), 1.2, 1.0), wet=0.25, decay=1.2), peak=0.7)
 print("готово")

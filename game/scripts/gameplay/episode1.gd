@@ -19,9 +19,8 @@ const SLOT_ORDER := ["R10", "R100", "R1K"]
 
 const LINES := {
 	"intro": [
-		"{hero}, приём! Слышишь меня? Малыш уснул на диване, а мультики так и не включились.",
-		"Папа разобрал пульт, ничего не нашёл и ушёл спать. Значит, дело для нас, крох.",
-		"Ты сейчас внутри пульта, на плате. Сначала питание: [b]красный провод[/b] от батареек оторвался. Он лежит впереди, чуть левее.",
+		"Ты внутри пульта, на плате. Смотри, что натворил Глюк: оторвал питание и сжёг резистор.",
+		"Сначала питание: [b]красный провод[/b] от батареек лежит впереди, чуть левее.",
 	],
 	"wire_take": ["Отлично! Теперь неси его к площадке [b]+3V[/b] — она прямо у батареек."],
 	"wire_done": [
@@ -50,7 +49,7 @@ const LINES := {
 		"Сопротивление слишком большое. Попробуй резистор поменьше.",
 	],
 	"ok": ["Есть! {I} мА — то, что нужно. Смотри на телевизор!"],
-	"finale": ["Мультики пошли. Малыш проснётся — а всё работает. Отличная работа, {hero}!"],
+	"finale": ["Пульт снова работает! Выбирайся наружу, {hero} — посмотрим на телевизор."],
 	"hint": ["Подсказка: R = (3 − 1,2) / 0,02 = 90 Ом. Ближе всего — [b]100 Ом[/b]."],
 }
 
@@ -79,7 +78,11 @@ var p_tv: Vector3
 var slot_pos := {}
 var slot_stand := {}
 
+signal finished(fixed: bool, mistakes: int)
+
 var stage := "intro"
+var active := false            ## эпизод идёт только внутри пульта; в детской молчит
+var mistakes := 0              ## для звёзд: сгоревшие/тусклые попытки и пустые нажатия POWER
 var wire_state := "free"      # free / carried / soldered
 var r1 := "burnt"             # burnt / empty / R10 / R100 / R1K
 var r1_node: Node3D
@@ -161,13 +164,9 @@ func setup(m: Node) -> void:
 		get_tree().reload_current_scene())
 	t_start = Time.get_ticks_msec() / 1000.0
 	if Dev.is_shooting():
-		hud.fade_rect.color.a = 0.0
 		stage = "wire"
-		hud.set_task("Возьми оторванный красный провод — он впереди слева")
 	else:
 		stage = "menu"
-		hero.input_enabled = false
-		hud.fade_rect.color.a = 0.0
 
 
 ## Главное меню: камера медленно плывёт над платой, играет колыбельная.
@@ -192,6 +191,19 @@ func menu_idle(fly := false) -> void:
 func start() -> void:
 	stage = "intro"
 	_intro()
+
+
+## Кроха нырнул в пульт из детской.
+func begin_dive() -> void:
+	active = true
+	mistakes = 0
+	attempts = 0
+	burned = 0
+	t_start = Time.get_ticks_msec() / 1000.0
+	var sp: Transform3D = level.spawn_point()
+	hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
+	hero.velocity = Vector3.ZERO
+	start()
 
 
 func _v(a) -> Vector3:
@@ -250,7 +262,7 @@ func _intro() -> void:
 		Sfx.play_ambience(-8.0, 3.0)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.fade_to(0.0, 2.0)
-	hud.show_title(2.4)
+	hud.show_title(2.4, "КРОХИ  ·  ЛЁГКАЯ ПОЛОМКА", "ПУЛЬТ", "Почини пульт изнутри — паяльником и законом Ома")
 	await get_tree().create_timer(1.2).timeout
 	await rig.cutscene(Vector3(-20, 16, 82), hero.global_position + Vector3(0, 1.5, 0), 3.2)
 	await rig.cutscene(behind, hero.global_position + Vector3(0, 1.6, 0), 1.6)
@@ -265,6 +277,8 @@ func _intro() -> void:
 # ------------------------------------------------------------------ главный цикл
 
 func _physics_process(delta: float) -> void:
+	if not active:
+		return
 	_leash_cd -= delta
 	_hint_cd -= delta
 	_update_carried()
@@ -576,7 +590,7 @@ func _install() -> void:
 # ------------------------------------------------------------------ кнопка POWER
 
 func _on_landed(_impact: float) -> void:
-	if busy or stage in ["menu", "intro", "done"]:
+	if not active or busy or stage in ["menu", "intro", "done"]:
 		return
 	var h := hero.global_position
 	if Vector2(h.x - p_power.x, h.z - p_power.z).length() < 3.1 and h.y > 1.0:
@@ -612,6 +626,7 @@ func _press_power() -> void:
 
 
 func _fail_line(key: String) -> void:
+	mistakes += 1
 	Sfx.play("fail", -8.0)
 	hud.show_current("0 мА", 1)
 	await hud.say(LINES[key])
@@ -659,6 +674,7 @@ func _led_cam() -> void:
 
 
 func _burn(I: float, formula: String) -> void:
+	mistakes += 1
 	await _led_cam()
 	_set_power(1.6, Color(1.0, 0.35, 0.15))
 	hud.show_current("%s мА" % _ma(I), 1, formula)
@@ -704,6 +720,7 @@ func _burn(I: float, formula: String) -> void:
 
 
 func _dim(I: float, formula: String) -> void:
+	mistakes += 1
 	await _led_cam()
 	level.screens_react(6, 5.0)   # грустная
 	hud.express("sad", 3.0)
@@ -746,39 +763,29 @@ func _success(I: float, formula: String) -> void:
 		_led(0.0)
 	pulse.call()
 	await get_tree().create_timer(1.6).timeout
-	# вид из-за пульта на телевизор: сигнал летит через комнату.
-	# Телевизор в ~3 м (3000 мм) — дымка цеха его бы съела, поэтому на этот кадр туман убираем.
-	var env: Environment = main.world_env.environment
-	var fog0 := env.fog_density
-	var vfog0 := env.volumetric_fog_density
-	var ftw := create_tween()
-	ftw.tween_property(env, "fog_density", 0.00006, 1.2)
-	ftw.parallel().tween_property(env, "volumetric_fog_density", 0.0, 1.2)
-	var cam_tv := Vector3(40, 46, -110)
-	rig.cutscene(cam_tv, p_tv, 1.4, cam_tv.distance_to(p_tv))
-	for i in 5:
-		Fx.signal_ring(level, p_window, (p_tv - p_window).normalized(), p_window.distance_to(p_tv) * 0.95, 1.6, 1.0)
+	# ИК-сигнал улетает в окошко пульта — дальше его видно уже из детской
+	for i in 3:
+		Fx.signal_ring(level, p_window, Vector3(0, 0, -1), 40.0, 1.2, 1.0)
 		Sfx.play("ir_pulse", -10.0, 0.02)
 		await get_tree().create_timer(0.3).timeout
-	await get_tree().create_timer(0.9).timeout
-	_turn_tv_on()
-	await get_tree().create_timer(1.2).timeout
-	Sfx.play("success", -6.0)
 	await hud.say(_fmt(LINES["ok"], I))
-	await hud.say(LINES["finale"])
+	await hud.say(_lines_hero(LINES["finale"]))
 	pulsing = false
 	_set_power(0.0)
-	var btw := create_tween()
-	btw.tween_property(env, "fog_density", fog0, 1.4)
-	btw.parallel().tween_property(env, "volumetric_fog_density", vfog0, 1.4)
 	await rig.cutscene(hero.global_position + Vector3(4.0, 3.2, 7.5), hero.global_position + Vector3(0, 1.6, 0), 1.6)
 	hero.velocity.y = hero.jump_velocity
 	hero.jumped.emit()
 	await get_tree().create_timer(1.0).timeout
-	var secs := int(Time.get_ticks_msec() / 1000.0 - t_start)
-	var stats := {"time": "%d:%02d" % [secs / 60, secs % 60], "tries": attempts, "burned": burned}
 	hud.set_task("")
-	hud.show_end(stats)
+	active = false
+	finished.emit(true, mistakes)
+
+
+func _lines_hero(lines: Array) -> Array:
+	var out := []
+	for l in lines:
+		out.append(str(l).replace("{hero}", Game.hero_name()))
+	return out
 
 
 func _turn_tv_on() -> void:

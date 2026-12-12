@@ -61,9 +61,11 @@ func setup(m: Node3D) -> void:
 func open() -> void:
 	index = maxi(IDS.find(Game.hero_id), 0)
 	var sp := Transform3D(Basis(Vector3.UP, PI), Vector3(-4, 0, 60))
-	if main.level.has_method("spawn_point"):
+	if main.get("area") == "room" and main.get("playroom"):
+		sp = main.playroom.spawn_point()
+	elif main.level.has_method("spawn_point"):
 		sp = main.level.spawn_point()
-	center = Vector3(sp.origin.x, 0.0, sp.origin.z)
+	center = Vector3(sp.origin.x, maxf(0.0, sp.origin.y - 0.2), sp.origin.z)
 	var yaw := sp.basis.get_euler().y
 	fwd = Vector3(sin(yaw), 0.0, cos(yaw))
 	right = (-fwd).cross(Vector3.UP).normalized()
@@ -493,7 +495,7 @@ func _build_ui() -> void:
 	header = UiFx.WaveText.new("ВЫБЕРИ КРОХУ", 76, [Color(1.0, 0.93, 0.8)], 1.6)
 	header.centered = false
 	col.add_child(header)
-	var sub := UiKit.label("Кто полезет чинить пульт изнутри?", 27, UiKit.DIM, UiKit.toy(0.55))
+	var sub := UiKit.label("Кто будет чинить детскую после Глюка?", 27, UiKit.DIM, UiKit.toy(0.55))
 	sub.add_theme_color_override("font_outline_color", UiKit.PLUM)
 	sub.add_theme_constant_override("outline_size", 7)
 	col.add_child(sub)

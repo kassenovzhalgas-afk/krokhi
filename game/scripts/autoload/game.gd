@@ -76,7 +76,7 @@ func hero_info(id := "") -> Dictionary:
 
 
 func select_hero(id: String) -> void:
-	if not HERO_NAMES.has(id) or hero_id == id:
+	if not HERO_NAMES.has(id):
 		return
 	hero_id = id
 	settings["hero"] = id
@@ -143,6 +143,7 @@ func _setup_input() -> void:
 	_keys("notebook", [KEY_TAB])
 	_keys("pause", [KEY_ESCAPE])
 	_keys("hint", [KEY_H])
+	_keys("map", [KEY_M])
 
 	_joy_button("jump", JOY_BUTTON_A)
 	_joy_button("advance", JOY_BUTTON_A)
@@ -151,6 +152,7 @@ func _setup_input() -> void:
 	_joy_button("pause", JOY_BUTTON_START)
 	_joy_button("hint", JOY_BUTTON_Y)
 	_joy_button("notebook", JOY_BUTTON_BACK)
+	_joy_button("map", JOY_BUTTON_RIGHT_SHOULDER)
 	_joy_button("zoom_in", JOY_BUTTON_DPAD_UP)
 	_joy_button("zoom_out", JOY_BUTTON_DPAD_DOWN)
 	_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)

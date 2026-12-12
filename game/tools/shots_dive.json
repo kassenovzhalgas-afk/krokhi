@@ -1,0 +1,11 @@
+{"frames": 60, "shots": [
+ {"name": "dv_0", "call": "dev_room", "frames": 100},
+ {"name": "dv_1_lid", "hero": [-4.8, 0.6, 75.2], "hero_yaw": 300, "call": "dev_lid", "args": ["remote", true], "frames": 50},
+ {"name": "dv_2_dive", "call": "dev_dive", "args": ["remote"], "frames": 50},
+ {"name": "dv_3_inside", "frames": 200},
+ {"name": "dv_4_inside2", "frames": 200},
+ {"name": "dv_5_back", "call": "dev_finish", "args": [1], "frames": 150},
+ {"name": "dv_6_tv", "frames": 150},
+ {"name": "dv_7_tv2", "frames": 120},
+ {"name": "dv_8_stars", "frames": 200}
+]}
