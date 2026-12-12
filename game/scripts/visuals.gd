@@ -51,16 +51,16 @@ static func make_environment(quality: int) -> Environment:
 		e.set_glow_level(i, 1.0 if i in [1, 2, 3, 4, 5] else 0.0)
 
 	e.volumetric_fog_enabled = quality >= Game.Quality.HIGH
-	e.volumetric_fog_density = 0.0035
-	e.volumetric_fog_albedo = Color(0.72, 0.78, 0.95)
-	e.volumetric_fog_anisotropy = 0.55
-	e.volumetric_fog_length = 160.0
+	e.volumetric_fog_density = 0.0009
+	e.volumetric_fog_albedo = Color(0.55, 0.6, 0.75)
+	e.volumetric_fog_anisotropy = 0.35
+	e.volumetric_fog_length = 110.0
 	e.volumetric_fog_detail_spread = 1.6
-	e.volumetric_fog_ambient_inject = 0.05
+	e.volumetric_fog_ambient_inject = 0.0
 	e.volumetric_fog_temporal_reprojection_enabled = true
 
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.06
+	e.adjustment_contrast = 1.12
 	e.adjustment_saturation = 1.08
 	return e
 

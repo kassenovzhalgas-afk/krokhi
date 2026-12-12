@@ -42,7 +42,7 @@ func _run_shots() -> void:
 	var main := get_tree().current_scene
 	for shot: Dictionary in data.get("shots", []):
 		if shot.has("call") and main.has_method(shot["call"]):
-			main.call(shot["call"])
+			main.callv(shot["call"], shot.get("args", []))
 		if shot.has("hero") and main.has_method("dev_place_hero"):
 			main.dev_place_hero(_v3(shot["hero"]), float(shot.get("hero_yaw", 0.0)))
 		if shot.has("cam") and main.has_method("dev_camera"):

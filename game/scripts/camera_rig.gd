@@ -14,7 +14,7 @@ extends Node3D
 @export var follow_sharpness := 14.0
 
 var yaw := 0.0         # камера сзади (+Z), смотрит вдоль −Z — в сторону телевизора
-var pitch := -0.32
+var pitch := -0.22
 var input_enabled := true
 var attributes: CameraAttributesPractical
 
@@ -98,9 +98,11 @@ func dev_pose(cam_pos: Vector3, look_at_pos: Vector3, focus: float) -> void:
 	pitch = -asin(clampf(d.normalized().y, -1.0, 1.0))
 	rotation = Vector3(pitch, yaw, 0.0)
 	spring.spring_length = d.length()
+	spring.collision_mask = 0
 	_dev_focus = focus if focus > 0.0 else d.length()
 
 
 func dev_release() -> void:
 	_dev_override = false
 	spring.spring_length = distance
+	spring.collision_mask = 1

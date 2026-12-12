@@ -1,0 +1,10 @@
+{
+  "frames": 110,
+  "shots": [
+    {"name": "l1_hero_view", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-1.5, 4.0, 68.5], "look": [-4, 1.7, 58]},
+    {"name": "l2_ic_lowangle", "hero": [-6, 0.1, 18], "hero_yaw": 200, "cam": [-9.5, 2.6, 24], "look": [2, 2.0, 4]},
+    {"name": "l3_led_r1", "hero": [-3, 0.1, -40], "hero_yaw": 180, "cam": [7, 4.5, -36], "look": [0, 2.0, -58]},
+    {"name": "l4_batteries", "hero": [-8, 0.1, 66], "hero_yaw": 0, "cam": [2, 7, 52], "look": [-2, 2.5, 78]},
+    {"name": "l5_top", "hero": [0, 0.1, 0], "cam": [0, 150, 25], "look": [0, 0, 24], "focus": 150}
+  ]
+}

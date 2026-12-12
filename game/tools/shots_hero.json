@@ -1,0 +1,12 @@
+{
+  "frames": 90,
+  "shots": [
+    {"name": "h1_front", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-2.6, 2.2, 54.8], "look": [-4, 1.55, 60], "focus": 5.4},
+    {"name": "h2_face", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-3.3, 2.15, 57.3], "look": [-4, 1.95, 60], "focus": 2.8},
+    {"name": "h3_back", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-1.8, 3.2, 65], "look": [-4, 1.6, 60], "focus": 5.6},
+    {"name": "h4_side", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [1.6, 1.9, 60.6], "look": [-4, 1.4, 60], "focus": 5.6},
+    {"name": "h5_carry", "call": "dev_carry_on", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-1.9, 2.4, 54.6], "look": [-4, 1.9, 60], "focus": 5.8},
+    {"name": "h6_solder", "call": "dev_solder_on", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-0.8, 2.2, 55.5], "look": [-4.4, 1.2, 59], "focus": 5.4},
+    {"name": "h7_game", "call": "dev_free_hands", "hero": [-4, 0.1, 60], "hero_yaw": 180}
+  ]
+}

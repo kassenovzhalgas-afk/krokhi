@@ -44,3 +44,26 @@ func dev_camera(cam_pos: Vector3, look_pos: Vector3, focus: float) -> void:
 
 func dev_camera_release() -> void:
 	rig.dev_release()
+
+
+func dev_carry_on() -> void:
+	var dummy := Node3D.new()
+	dummy.name = "DevCarry"
+	add_child(dummy)
+	hero.carried = dummy
+	($Hero/Animator as HeroAnimator).soldering = false
+
+
+func dev_solder_on() -> void:
+	hero.carried = null
+	($Hero/Animator as HeroAnimator).soldering = true
+
+
+func dev_free_hands() -> void:
+	hero.carried = null
+	($Hero/Animator as HeroAnimator).soldering = false
+
+
+func dev_pcb(param: String, value: float) -> void:
+	var m := MaterialLibrary.get_material("pcb_mask") as ShaderMaterial
+	m.set_shader_parameter(param, value)

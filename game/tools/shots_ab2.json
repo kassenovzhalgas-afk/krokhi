@@ -1,0 +1,8 @@
+{
+  "frames": 60,
+  "shots": [
+    {"name": "ab_base", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-2.6, 2.2, 54.8], "look": [-4, 1.55, 60], "focus": 5.4},
+    {"name": "ab_noweave", "call": "dev_pcb", "args": ["weave_amount", 0.0], "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-2.6, 2.2, 54.8], "look": [-4, 1.55, 60], "focus": 5.4},
+    {"name": "ab_nonormal", "call": "dev_pcb", "args": ["normal_strength", 0.0], "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-2.6, 2.2, 54.8], "look": [-4, 1.55, 60], "focus": 5.4}
+  ]
+}
