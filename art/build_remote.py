@@ -263,11 +263,13 @@ label("кроха была здесь", 9.0, -70.0, 0.55)
 # ============================================================ КОРПУС ПУЛЬТА
 use_collection("Case")
 CASE_Z0, CASE_Z1 = -76.6, 124.8          # внутренняя длина по Z (Godot)
-IN_W = 43.2
+# Игрушечный мир: корпус шире платы — по бокам нижние галереи с реквизитом
+# (art/build_world.py), стены поднимаются до потолка-крышки пульта.
+IN_W = 76.0
 CASE_IN_L = CASE_Z1 - CASE_Z0
 CASE_CZ = (CASE_Z0 + CASE_Z1) / 2
 WALL = 1.8
-FLOOR_Y, RIM_Y, BOTTOM_Y = -6.0, 5.0, -7.5
+FLOOR_Y, RIM_Y, BOTTOM_Y = -6.0, 24.0, -7.5
 
 
 def case_shell():
@@ -297,7 +299,7 @@ def case_shell():
 
 shell = case_shell()
 # окно ИК-фильтра в передней стенке
-cut = box("ir_cut", (9.0, 4.0, 6.0), g2b(0, 3.2, CASE_Z0 - 0.9), [m["case_plastic"]])
+cut = box("ir_cut", (16.0, 4.0, 10.0), g2b(0, 3.2, CASE_Z0 - 0.9), [m["case_plastic"]])
 bmod = shell.modifiers.new("IRWindow", 'BOOLEAN')
 bmod.operation = 'DIFFERENCE'
 bmod.solver = 'EXACT'
@@ -305,8 +307,10 @@ bmod.object = cut
 cut.hide_set(True)
 cut.hide_render = True
 shell.modifiers.move(len(shell.modifiers) - 1, 0)
-irw = box("IRWindow", (9.4, 0.9, 6.4), g2b(0, 3.2, CASE_Z0 - 0.75), [m["ir_window"]], bevel=0.12)
+irw = box("IRWindow", (16.4, 0.9, 10.4), g2b(0, 3.2, CASE_Z0 - 0.75), [m["ir_window"]], bevel=0.12)
 layout["ir_window"] = [0.0, 3.2, CASE_Z0 - 1.2]
+layout["case"] = {"in_w": IN_W, "z0": CASE_Z0, "z1": CASE_Z1, "floor": FLOOR_Y, "ceil": RIM_Y, "wall": WALL,
+                  "board_w": BOARD_W, "board_l": BOARD_L, "keys": {k: list(v) for k, v in KEYS.items()}}
 
 # стойки под плату, ребро перед батарейным отсеком
 bosses = []
@@ -339,7 +343,7 @@ sB.matrix_world = Matrix.Translation(g2b(B_X, cy, 77.0)) @ Matrix.Rotation(math.
 sA = P.spring("springA", m, r0=3.3, r1=1.7, length=2.8, turns=4.0)[0]
 sA.matrix_world = Matrix.Translation(g2b(A_X, cy, 124.5)) @ Matrix.Rotation(math.radians(-90), 4, 'X') @ sA.matrix_world
 contacts += [sA, sB]
-bridge = box("bridge", (IN_W - 6, 0.3, 7.5), g2b(0, FLOOR_Y + 3.75, 124.6), [m["nickel"]], bevel=0.08)
+bridge = box("bridge", (37.2, 0.3, 7.5), g2b(0, FLOOR_Y + 3.75, 124.6), [m["nickel"]], bevel=0.08)
 pB2 = P.contact_plate("plateB2", m)
 place(pB2, B_X, 124.6, rot=180, gy=FLOOR_Y)
 contacts += pB2 + [bridge]
@@ -433,12 +437,16 @@ def col_box(name, size, center_g):
 
 col_box("board", (BOARD_W, BOARD_L, BOARD_T), (0, -BOARD_T / 2, 0))
 col_box("floor", (IN_W, CASE_IN_L, 1.5), (0, FLOOR_Y - 0.75, CASE_CZ))
-col_box("wallL", (2.0, CASE_IN_L, 14), (-IN_W / 2 - 1.0, 0, CASE_CZ))
-col_box("wallR", (2.0, CASE_IN_L, 14), (IN_W / 2 + 1.0, 0, CASE_CZ))
-col_box("wallF", (IN_W, 2.0, 14), (0, 0, CASE_Z0 - 1.0))
-col_box("wallB", (IN_W, 2.0, 14), (0, 0, CASE_Z1 + 1.0))
-col_box("stopBack", (BOARD_W, 1.0, 14.0), (0, 6.0, 75.6))   # не упасть в батарейный отсек
-col_box("stopFront", (BOARD_W, 1.0, 14.0), (0, 6.0, -75.8))
+col_box("wallL", (2.0, CASE_IN_L, 34), (-IN_W / 2 - 1.0, 9, CASE_CZ))
+col_box("wallR", (2.0, CASE_IN_L, 34), (IN_W / 2 + 1.0, 9, CASE_CZ))
+col_box("wallF", (IN_W, 2.0, 34), (0, 9, CASE_Z0 - 1.0))
+col_box("wallB", (IN_W, 2.0, 34), (0, 9, CASE_Z1 + 1.0))
+col_box("ceil", (IN_W, CASE_IN_L, 2.0), (0, RIM_Y + 1.0, CASE_CZ))
+# невидимые бортики по краям платы: не упасть в боковые галереи
+col_box("stopLeft", (1.0, BOARD_L + 4, 14.0), (-BOARD_W / 2 - 0.6, 6.0, 0))
+col_box("stopRight", (1.0, BOARD_L + 4, 14.0), (BOARD_W / 2 + 0.6, 6.0, 0))
+col_box("stopBack", (BOARD_W + 2, 1.0, 14.0), (0, 6.0, 75.6))   # не упасть в батарейный отсек
+col_box("stopFront", (BOARD_W + 2, 1.0, 14.0), (0, 6.0, -75.8))
 col_box("U1", (7.0, 19.4, 3.8), (7.5, 1.9, 2.0))
 col_box("X1", (7.4, 3.6, 8.4), (-3.0, 4.2, 6.0))
 col_box("C2", (5.0, 2.4, 6.0), (-3.0, 3.0, -7.0))
@@ -474,6 +482,11 @@ os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
 # экспорт всего, кроме вспомогательных резаков
 export_objs = [o for o in bpy.context.scene.objects
                if o.type == 'MESH' and not o.name.startswith("ir_cut") and not o.name.startswith("Screw_cutter")]
+# игрушечный стиль: всё, кроме спецматериалов, — на палитру-сетку
+import palette
+import pgkit
+palette.build_texture(os.path.join(ROOT, "game", "assets", "textures", "palette.png"))
+pgkit.palettize([o for o in export_objs if "convcolonly" not in o.name])
 kit.export_glb(OUT_GLB, export_objs)
 with open(OUT_JSON, "w", encoding="utf-8") as f:
     json.dump(layout, f, ensure_ascii=False, indent=1)

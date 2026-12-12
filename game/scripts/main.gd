@@ -208,3 +208,7 @@ func dev_set(node_name: String, prop: String, value) -> void:
 
 func dev_task(text: String) -> void:
 	hud.set_task(text)
+
+
+func dev_face(face: int) -> void:
+	level.screens_react(face, 999.0)

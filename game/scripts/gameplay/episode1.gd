@@ -236,7 +236,8 @@ func _intro() -> void:
 	hud.fade_rect.color.a = 1.0
 	var behind := hero.global_position + Vector3(2.0, 4.5, 8.5)
 	await get_tree().process_frame
-	rig.cutscene(Vector3(46, 70, 128), Vector3(0, 0, 30), 0.0)
+	# крышка пульта закрыта: начинаем сразу внутри цеха, общий план из-под потолка
+	rig.cutscene(Vector3(8, 18, 118), Vector3(0, 1, 20), 0.0)
 	Sfx.play_music("music_lullaby", -11.0, 4.0)
 	if not Sfx.ambience.playing:
 		Sfx.play_ambience(-8.0, 3.0)

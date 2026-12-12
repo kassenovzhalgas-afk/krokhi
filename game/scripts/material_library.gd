@@ -119,18 +119,37 @@ static func _make(key: String) -> Material:
 		b.clearcoat_roughness = 0.2
 		return b
 	match key:
+		"pg":
+			# палитра-сетка: цвет и «запечённая» светотень из градиентных полос (art/palette.py)
+			var pg := StandardMaterial3D.new()
+			pg.albedo_texture = _tex("res://assets/textures/palette.png")
+			pg.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			pg.roughness = 0.58
+			pg.metallic_specular = 0.34
+			pg.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+			pg.rim_enabled = true
+			pg.rim = 0.2
+			pg.rim_tint = 0.55
+			return pg
 		"pcb_mask":
 			var s := ShaderMaterial.new()
 			s.shader = load("res://shaders/pcb_mask.gdshader")
+			# игрушечная плата: сочный зелёный лак, почти без пыли и ткани
+			s.set_shader_parameter("mask_color", Color(0.10, 0.42, 0.27))
+			s.set_shader_parameter("weave_color", Color(0.13, 0.50, 0.32))
+			s.set_shader_parameter("weave_amount", 0.08)
+			s.set_shader_parameter("dust_amount", 0.04)
+			s.set_shader_parameter("clearcoat_amount", 0.35)
+			s.set_shader_parameter("roughness_base", 0.42)
 			return s
 		"pcb_trace", "trace_vbat", "trace_led":
 			var s := ShaderMaterial.new()
 			s.shader = load("res://shaders/pcb_mask.gdshader")
 			s.set_shader_parameter("is_trace", true)
-			s.set_shader_parameter("mask_color", Color(0.11, 0.42, 0.17))
-			s.set_shader_parameter("weave_color", Color(0.13, 0.46, 0.19))
-			s.set_shader_parameter("roughness_base", 0.32)
-			s.set_shader_parameter("dust_amount", 0.12)
+			s.set_shader_parameter("mask_color", Color(0.50, 0.80, 0.46))
+			s.set_shader_parameter("weave_color", Color(0.62, 0.88, 0.55))
+			s.set_shader_parameter("roughness_base", 0.4)
+			s.set_shader_parameter("dust_amount", 0.0)
 			return s
 		"pcb_edge":
 			var m := _std(Color(0.62, 0.58, 0.36), 0.55)
@@ -138,7 +157,7 @@ static func _make(key: String) -> Material:
 		"tin":
 			return _metal(Color(0.84, 0.84, 0.86), 0.27, 0.9, 1.1)
 		"solder":
-			return _metal(Color(0.88, 0.88, 0.9), 0.09, 0.5, 0.6)
+			return _std(Color(0.86, 0.88, 0.97), 0.22, 0.55)
 		"lead":
 			return _metal(Color(0.80, 0.80, 0.82), 0.2, 1.4, 1.2)
 		"hole":
@@ -211,9 +230,9 @@ static func _make(key: String) -> Material:
 		"copper":
 			return _metal(Color(0.96, 0.62, 0.47), 0.24)
 		"pvc_red":
-			var pr := _micro(_std(Color(0.62, 0.035, 0.025), 0.3), 0.8, 0.8)
-			pr.clearcoat_enabled = true
-			pr.clearcoat = 0.4
+			# провод-верёвка (wire_rope.gd): гладкий мультяшный красный
+			var pr := _rim(_std(Color(0.82, 0.13, 0.13), 0.42), 0.3, 0.5)
+			pr.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 			return pr
 		"pvc_black":
 			return _micro(_std(Color(0.025, 0.025, 0.028), 0.33), 0.8, 0.8)
@@ -237,9 +256,13 @@ static func _make(key: String) -> Material:
 		"case_plastic":
 			return _micro(_std(Color(0.034, 0.034, 0.038), 0.6), 0.7, 2.5, 0.2)
 		"ir_window":
-			var w := _std(Color(0.22, 0.0, 0.06, 0.72), 0.05)
+			# ИК-окно светится тёплым «закатом» — самый яркий фон цеха (как арка на референсе)
+			var w := _std(Color(0.9, 0.35, 0.12, 0.8), 0.05)
 			w.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			w.metallic_specular = 0.8
+			w.emission_enabled = true
+			w.emission = Color(1.0, 0.48, 0.2)
+			w.emission_energy_multiplier = 2.2
 			return w
 		"plastic_clear":
 			var p := _std(Color(0.92, 0.96, 1.0, 0.14), 0.06)
@@ -261,7 +284,77 @@ static func _make(key: String) -> Material:
 			return _std(Color(0.9, 0.9, 0.88), 0.6)
 	if key.begins_with("hero_") or key == "iron_tip":
 		return _hero(key)
+	var wm := _world(key)
+	if wm:
+		return wm
 	return _room(key)
+
+
+## Светящийся материал: неон, лампочки, светодиоды.
+static func _glow(c: Color, energy: float, unshaded := false) -> StandardMaterial3D:
+	var m := _std(c, 0.4)
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = energy
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+
+static func _shader(path: String, params := {}) -> ShaderMaterial:
+	var s := ShaderMaterial.new()
+	s.shader = load(path)
+	for k in params:
+		s.set_shader_parameter(k, params[k])
+	return s
+
+
+## «Цех крох» вокруг платы (art/build_world.py): неон, лампы, экраны-рожицы, колбы, «зебра».
+static func _world(key: String) -> Material:
+	match key:
+		"neon_orange":
+			return _glow(Color(1.0, 0.40, 0.08), 7.0, true)
+		"neon_cyan":
+			return _glow(Color(0.22, 0.85, 1.0), 6.0, true)
+		"neon_pink":
+			return _glow(Color(1.0, 0.25, 0.55), 6.0, true)
+		"lamp_bulb":
+			return _glow(Color(1.0, 0.80, 0.52), 10.0, true)
+		"leak_warm":
+			return _glow(Color(1.0, 0.62, 0.30), 6.0, true)
+		"door_glow":
+			return _glow(Color(1.0, 0.52, 0.20), 3.2, true)
+		"window_sun":
+			return _glow(Color(1.0, 0.55, 0.25), 2.5, true)
+		"led_red":
+			return _glow(Color(1.0, 0.10, 0.06), 6.0, true)
+		"led_green":
+			return _glow(Color(0.25, 1.0, 0.40), 5.0, true)
+		"bolt_glow":
+			return _glow(Color(0.35, 0.88, 1.0), 8.0, true)
+		"glass_tube":
+			var g := _std(Color(0.72, 0.90, 1.0, 0.16), 0.03)
+			g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			g.metallic_specular = 0.9
+			g.rim_enabled = true
+			g.rim = 0.7
+			g.rim_tint = 0.2
+			g.emission_enabled = true
+			g.emission = Color(0.25, 0.65, 1.0)
+			g.emission_energy_multiplier = 0.35
+			return g
+		"screen_face":
+			return _shader("res://shaders/screen_face.gdshader", {"size": Vector2(7.44, 6.0)})
+		"screen_ir":
+			return _shader("res://shaders/screen_face.gdshader", {"size": Vector2(5.58, 4.5),
+				"color": Color(1.0, 0.55, 0.28), "bg": Color(0.12, 0.04, 0.03), "face": 12})
+		"chevron":
+			return _shader("res://shaders/chevron.gdshader")
+		"chevron_rev":
+			return _shader("res://shaders/chevron.gdshader", {"reverse": true})
+		"hazard":
+			return _shader("res://shaders/hazard.gdshader")
+	return null
 
 
 ## Ткань/резина героя: неровность в координатах самой модели (не «плывёт» при беге).

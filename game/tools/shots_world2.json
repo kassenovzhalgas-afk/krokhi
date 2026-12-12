@@ -1,0 +1,10 @@
+{"shots": [
+  {"name": "st0", "call": "dev_hud", "args": [false], "frames": 20},
+  {"name": "x1_face_happy", "call": "dev_face", "args": [2], "hero": [12, 0.1, 54], "hero_yaw": 90, "cam": [14.0, 4.0, 54.0], "look": [30.0, 3.4, 58.0], "focus": 16.5, "frames": 50},
+  {"name": "x2_face_love", "call": "dev_face", "args": [5], "frames": 50},
+  {"name": "x3_face_bolt", "call": "dev_face", "args": [9], "frames": 50},
+  {"name": "w1_intro", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [26.0, 17.0, 116.0], "look": [0.0, 2.0, 20.0], "focus": 60.0, "frames": 60},
+  {"name": "w2_back", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-3.0, 3.4, 69.0], "look": [-4.0, 1.6, 52.0], "focus": 9.0, "frames": 40},
+  {"name": "w4_gate", "hero": [-2, 0.1, -52], "hero_yaw": 180, "cam": [2.0, 4.0, -40.0], "look": [0.0, 4.0, -76.0], "focus": 13.0, "frames": 40},
+  {"name": "w5_left", "hero": [-12, 0.1, 30], "hero_yaw": 270, "cam": [6.0, 6.0, 44.0], "look": [-36.0, 8.0, 22.0], "focus": 20.0, "frames": 40}
+]}

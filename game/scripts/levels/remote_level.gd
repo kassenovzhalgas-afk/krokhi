@@ -6,11 +6,20 @@ extends Node3D
 
 const LEVEL_GLB := "res://assets/models/remote_level.glb"
 const ROOM_GLB := "res://assets/models/room.glb"
+const WORLD_GLB := "res://assets/models/world.glb"
+
+## Рожицы ЭЛТ-экранов (номера — порядок в art/build_shaders.py)
+enum Face { SMILE, BLINK, HAPPY, WINK, WOW, LOVE, SAD, DEAD, ANGRY, BOLT, OHM, HEART, WAVE, WARN }
+const IDLE_FACES := [Face.HAPPY, Face.WINK, Face.WOW, Face.LOVE, Face.BOLT, Face.OHM, Face.HEART, Face.WAVE]
 
 var layout: Dictionary = {}
 var moon: DirectionalLight3D
 var tv_light: DirectionalLight3D
 var lamp_light: DirectionalLight3D
+var fans: Array[Node3D] = []
+var screens: Array[Dictionary] = []
+var world_lights: Array[Light3D] = []
+var _t := 0.0
 
 
 func _ready() -> void:
@@ -29,9 +38,133 @@ func _ready() -> void:
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		_build_room_placeholder()
+	_build_world()
 	_setup_invisible_walls(remote)
+	_no_shadows(remote, ["Case"])
 	_build_lights()
 	_build_reflections()
+	_setup_screens()
+
+
+# --- Цех вокруг платы (art/build_world.py) ---------------------------------
+
+func _build_world() -> void:
+	if not ResourceLoader.exists(WORLD_GLB):
+		return
+	var w: Node3D = (load(WORLD_GLB) as PackedScene).instantiate()
+	w.name = "World"
+	add_child(w)
+	MaterialLibrary.apply(w)
+	# стены и потолок не бросают тень: ключевой свет «заглядывает» в цех сверху
+	_no_shadows(w, ["World_Ceiling", "World_Walls", "World_Lamps", "World_Signs"])
+	for n in w.find_children("FanBlades*", "", true, false):
+		fans.append(n as Node3D)
+	for n in w.find_children("L_*", "", true, false):
+		_spawn_light(n as Node3D)
+
+
+func _no_shadows(root: Node, prefixes: Array) -> void:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		for p in prefixes:
+			if String(n.name).begins_with(p):
+				(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Пустышка «L_<вид>_<r>_<g>_<b>_<энергия*100>_<радиус*10>_<имя>» -> лампа.
+func _spawn_light(n: Node3D) -> void:
+	var t := String(n.name).split("_")
+	if t.size() < 7:
+		return
+	var col := Color(t[2].to_float() / 100.0, t[3].to_float() / 100.0, t[4].to_float() / 100.0)
+	var energy := t[5].to_float() / 100.0
+	var rng := t[6].to_float() / 10.0
+	var tag := t[7] if t.size() > 7 else ""
+	var l: Light3D
+	if t[1] == "spot":
+		var sp := SpotLight3D.new()
+		sp.spot_range = rng
+		sp.spot_angle = 38.0
+		sp.spot_attenuation = 0.8
+		sp.spot_angle_attenuation = 1.6
+		l = sp
+	else:
+		var om := OmniLight3D.new()
+		om.omni_range = rng
+		om.omni_attenuation = 1.2
+		l = om
+	l.name = "Lamp_" + tag
+	l.light_color = col
+	l.light_energy = energy
+	l.light_specular = 0.4
+	l.shadow_enabled = false
+	l.light_volumetric_fog_energy = 0.8 if tag in ["lamp", "door", "gate", "down"] else 0.25
+	add_child(l)
+	l.global_position = n.global_position
+	if l is SpotLight3D:
+		l.look_at(l.global_position + Vector3.DOWN, Vector3.FORWARD)
+	l.set_meta("base_energy", energy)
+	world_lights.append(l)
+
+
+# --- Живые экраны: рожицы моргают, меняют настроение, реагируют на игру -----
+
+func _setup_screens() -> void:
+	for key in ["screen_face", "screen_ir"]:
+		var m := MaterialLibrary.get_material(key) as ShaderMaterial
+		if m == null:
+			continue
+		var base: int = Face.SMILE if key == "screen_face" else Face.WAVE
+		screens.append({"m": m, "base": base, "face": base, "t": randf_range(1.5, 3.5),
+			"sw": 1.0, "lock": 0.0})
+
+
+func _set_face(s: Dictionary, f: int, glitch := true) -> void:
+	if s.face == f:
+		return
+	var m: ShaderMaterial = s.m
+	m.set_shader_parameter("prev_face", s.face)
+	m.set_shader_parameter("face", f)
+	s.face = f
+	s.sw = 0.0 if glitch else 1.0
+	m.set_shader_parameter("switch_t", s.sw)
+
+
+## Все экраны показывают рожицу face на sec секунд (горит светодиод — «WARN», успех — «LOVE»…).
+func screens_react(face: int, sec := 3.0) -> void:
+	for s in screens:
+		_set_face(s, face)
+		s.lock = sec
+		s.t = sec
+
+
+func _update_screens(delta: float) -> void:
+	for s in screens:
+		if s.sw < 1.0:
+			s.sw = minf(1.0, s.sw + delta * 3.5)
+			(s.m as ShaderMaterial).set_shader_parameter("switch_t", s.sw)
+		s.lock = maxf(0.0, s.lock - delta)
+		s.t -= delta
+		if s.t > 0.0:
+			continue
+		if s.face == Face.BLINK:
+			_set_face(s, s.base, false)
+			s.t = randf_range(2.0, 4.5)
+		elif s.face != s.base:
+			_set_face(s, s.base)
+			s.t = randf_range(2.0, 4.0)
+		elif s.base == Face.SMILE and randf() < 0.55:
+			_set_face(s, Face.BLINK, false)
+			s.t = 0.13
+		else:
+			_set_face(s, IDLE_FACES[randi() % IDLE_FACES.size()])
+			s.t = randf_range(1.6, 2.8)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	for f in fans:
+		f.rotate_object_local(Vector3(0, 0, 1), delta * 7.0)
+	_update_screens(delta)
 
 
 ## Невидимые стенки (не дают упасть с платы) — на отдельном слое 3,
@@ -76,20 +209,22 @@ func _dir_light(name_: String, color: Color, energy: float, dir: Vector3, shadow
 
 
 func _build_lights() -> void:
-	# Лунный свет из окна справа-спереди: контровой, длинные тени к камере.
-	moon = _dir_light("Moon", Color(0.60, 0.70, 1.0), 1.1, Vector3(-0.42, -0.50, 0.76), true)
-	moon.light_angular_distance = 0.8
-	moon.shadow_blur = 1.2
+	# Ключевой свет — тёплый «закат» из-за дальнего конца пульта (со стороны ИК-окна):
+	# контровой, длинные мягкие тени к камере, золотые края у всех деталей.
+	moon = _dir_light("KeyWarm", Color(1.0, 0.60, 0.32), 2.6, Vector3(0.38, -0.52, 0.76), true)
+	moon.light_angular_distance = 1.6
+	moon.shadow_blur = 1.6
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	moon.directional_shadow_max_distance = 260.0
-	moon.light_volumetric_fog_energy = 1.6
-	moon.light_specular = 0.5
+	moon.directional_shadow_max_distance = 220.0
+	moon.light_volumetric_fog_energy = 2.2
+	moon.light_specular = 0.6
 	# Телевизор в режиме ожидания почти не светит; включится — зальёт плату цветом.
 	tv_light = _dir_light("TVGlow", Color(0.35, 0.45, 1.0), 0.06, Vector3(0.0, -0.22, 1.0), true)
 	tv_light.shadow_blur = 2.0
 	tv_light.directional_shadow_max_distance = 200.0
-	# Тёплый торшер сзади-слева — заполняющий свет.
-	lamp_light = _dir_light("LampGlow", Color(1.0, 0.60, 0.30), 0.32, Vector3(0.55, -0.42, -0.72), false)
+	# Холодно-фиолетовый заполняющий со стороны камеры — тени не чёрные, а сиреневые.
+	lamp_light = _dir_light("FillViolet", Color(0.55, 0.50, 1.0), 0.45, Vector3(-0.45, -0.6, -0.66), false)
+	lamp_light.light_specular = 0.15
 	# Свет внутри комнаты (виден на стенах, ёлке и диване в размытом фоне).
 	_omni("LampRoom", Vector3(-2150, 760, 1250), Color(1.0, 0.6, 0.3), 1.4, 3200.0)
 	_omni("TreeGlow", Vector3(-1850, 600, -2250), Color(1.0, 0.55, 0.35), 0.7, 1500.0)

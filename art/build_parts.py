@@ -49,6 +49,9 @@ for o in key[1:]:
     o.location = (0, 0, KH * 0.75)
 join(key, "PowerKey")
 
+import palette
+import pgkit
+pgkit.palettize([o for o in bpy.context.scene.objects])
 kit.export_glb(OUT, [o for o in bpy.context.scene.objects])
 info = {"resistor_body_radius": 1.2, "resistor_body_h": 1.6, "resistor_length": 6.3, "pitch": 10.16,
         "power_key_radius": KR, "power_key_height": KH}

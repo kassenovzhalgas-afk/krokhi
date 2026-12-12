@@ -87,8 +87,8 @@ func _update_focus() -> void:
 		d = _cut_focus
 	if d <= 0.0:
 		d = camera.global_position.distance_to(global_position)
-	attributes.dof_blur_far_distance = d + 3.0
-	attributes.dof_blur_near_distance = maxf(d * 0.35, 0.4)
+	attributes.dof_blur_far_distance = d + 9.0
+	attributes.dof_blur_near_distance = maxf(d * 0.42, 0.4)
 
 
 ## Отладка: поставить камеру в точку и навести на цель.

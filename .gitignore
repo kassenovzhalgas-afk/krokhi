@@ -31,3 +31,6 @@ __pycache__/
 /tools/build_rbxlx.py
 /tools/build_sync.py
 /tools/sync.ps1
+
+# Референсы юзера (чужие картинки — не публиковать)
+/refs/

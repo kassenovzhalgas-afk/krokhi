@@ -1,78 +1,97 @@
 class_name Visuals
 extends RefCounted
-## Настройки картинки: окружение (тон, GI, туман, свечение) и «макро-объектив».
+## Картинка «игрушечного мира внутри пульта»: тёплый закатный ключевой свет,
+## фиолетовые тени и дымка, сочное свечение, малая глубина резкости (миниатюра).
 ## Пресеты качества, чтобы игра шла и на слабом ноутбуке жюри.
+
+## Цвета мира — одни на всю игру.
+const AMBIENT := Color(0.50, 0.40, 0.80)
+const HAZE := Color(0.46, 0.34, 0.70)
+const BG := Color(0.07, 0.05, 0.13)
 
 
 static func make_environment(quality: int) -> Environment:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.010, 0.013, 0.026)
+	e.background_color = BG
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.28, 0.34, 0.52)
-	e.ambient_light_energy = 0.16
+	e.ambient_light_color = AMBIENT
+	e.ambient_light_energy = 0.4
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
-	e.tonemap_exposure = 1.05
+	e.tonemap_exposure = 1.08
 
-	# Контактные тени и отражённый свет — главное для «макро» реализма.
+	# Контактные тени — «игрушки» стоят на плате, а не висят.
 	e.ssao_enabled = quality >= Game.Quality.MEDIUM
-	e.ssao_radius = 0.9
-	e.ssao_intensity = 1.8
-	e.ssao_power = 1.4
-	e.ssao_detail = 0.6
-	e.ssao_light_affect = 0.15
+	e.ssao_radius = 1.4
+	e.ssao_intensity = 2.4
+	e.ssao_power = 1.5
+	e.ssao_detail = 0.5
+	e.ssao_light_affect = 0.25
 	e.ssil_enabled = quality >= Game.Quality.HIGH
-	e.ssil_radius = 3.0
-	e.ssil_intensity = 0.8
+	e.ssil_radius = 4.0
+	e.ssil_intensity = 1.0
 	e.ssr_enabled = quality >= Game.Quality.HIGH
-	e.ssr_max_steps = 96
+	e.ssr_max_steps = 64
 	e.ssr_fade_in = 0.12
 	e.ssr_fade_out = 2.5
 	e.ssr_depth_tolerance = 0.25
 
 	e.sdfgi_enabled = quality >= Game.Quality.HIGH
 	e.sdfgi_use_occlusion = true
-	e.sdfgi_min_cell_size = 0.06
-	e.sdfgi_cascades = 6
-	e.sdfgi_energy = 1.0
-	e.sdfgi_bounce_feedback = 0.4
+	e.sdfgi_min_cell_size = 0.08
+	e.sdfgi_cascades = 5
+	e.sdfgi_energy = 0.9
+	e.sdfgi_bounce_feedback = 0.45
 
+	# Свечение: широкий мягкий ореол вокруг всего, что светится.
 	e.glow_enabled = true
 	e.glow_normalized = true
-	e.glow_intensity = 0.9
-	e.glow_strength = 1.0
-	e.glow_bloom = 0.04
-	e.glow_hdr_threshold = 0.95
-	e.glow_hdr_scale = 2.0
+	e.glow_intensity = 1.2
+	e.glow_strength = 1.05
+	e.glow_bloom = 0.08
+	e.glow_hdr_threshold = 0.85
+	e.glow_hdr_scale = 2.2
 	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	for i in 7:
-		e.set_glow_level(i, 1.0 if i in [1, 2, 3, 4, 5] else 0.0)
+		e.set_glow_level(i, [0.0, 0.6, 1.0, 1.0, 1.0, 0.8, 0.5][i])
 
+	# Воздушная перспектива: даль уходит в фиолетовую дымку.
+	e.fog_enabled = true
+	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	e.fog_light_color = HAZE
+	e.fog_light_energy = 0.4
+	e.fog_density = 0.0016
+	e.fog_aerial_perspective = 0.25
+	e.fog_sun_scatter = 0.08
+	e.fog_sky_affect = 0.0
+
+	# Объёмный туман — лучи от ламп и тёплого света из окна.
 	e.volumetric_fog_enabled = quality >= Game.Quality.HIGH
-	e.volumetric_fog_density = 0.0009
-	e.volumetric_fog_albedo = Color(0.55, 0.6, 0.75)
-	e.volumetric_fog_anisotropy = 0.35
-	e.volumetric_fog_length = 110.0
+	e.volumetric_fog_density = 0.0012
+	e.volumetric_fog_albedo = Color(0.85, 0.75, 1.0)
+	e.volumetric_fog_emission = HAZE * 0.0
+	e.volumetric_fog_anisotropy = 0.45
+	e.volumetric_fog_length = 140.0
 	e.volumetric_fog_detail_spread = 1.6
-	e.volumetric_fog_ambient_inject = 0.0
+	e.volumetric_fog_ambient_inject = 0.05
 	e.volumetric_fog_temporal_reprojection_enabled = true
 
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.12
-	e.adjustment_saturation = 1.08
+	e.adjustment_contrast = 1.06
+	e.adjustment_saturation = 1.22
 	return e
 
 
 static func make_camera_attributes(quality: int) -> CameraAttributesPractical:
 	var a := CameraAttributesPractical.new()
-	# Малая глубина резкости — как у макросъёмки: фон превращается в боке.
+	# Миниатюра: ближний передний план и даль мягко размыты.
 	a.dof_blur_far_enabled = quality >= Game.Quality.MEDIUM
-	a.dof_blur_far_distance = 10.0
-	a.dof_blur_far_transition = 26.0
+	a.dof_blur_far_distance = 16.0
+	a.dof_blur_far_transition = 40.0
 	a.dof_blur_near_enabled = quality >= Game.Quality.HIGH
-	a.dof_blur_near_distance = 2.0
-	a.dof_blur_near_transition = 1.6
-	a.dof_blur_amount = 0.11
+	a.dof_blur_near_distance = 3.2
+	a.dof_blur_near_transition = 2.4
+	a.dof_blur_amount = 0.085
 	return a
