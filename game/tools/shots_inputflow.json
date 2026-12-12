@@ -1,0 +1,10 @@
+{"frames": 60, "shots": [
+  {"name": "i1_title", "call": "dev_menu", "args": ["main"], "frames": 120},
+  {"name": "i2_click_play", "call": "dev_click", "args": [230, 572], "frames": 160},
+  {"name": "i3_key_right", "call": "dev_key", "args": ["Right"], "frames": 60},
+  {"name": "i4_key_esc", "call": "dev_key", "args": ["Escape"], "frames": 120},
+  {"name": "i5_key_enter", "call": "dev_key", "args": ["Enter"], "frames": 160},
+  {"name": "i6_click_volt", "call": "dev_click", "args": [1760, 560], "frames": 60},
+  {"name": "i7_key_enter", "call": "dev_key", "args": ["Enter"], "frames": 60},
+  {"name": "i8_intro", "frames": 200}
+]}

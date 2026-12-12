@@ -9,6 +9,7 @@ var world_env: WorldEnvironment
 var hud: Hud
 var episode: Episode1
 var menu: Menu
+var select: HeroSelect
 
 
 func _ready() -> void:
@@ -79,9 +80,34 @@ func _process(delta: float) -> void:
 			_perf_checks = 2
 
 
+## «Играть» → экран выбора крохи → интро эпизода.
 func _on_play() -> void:
-	await hud.fade_to(1.0, 0.6)
+	if select:
+		return
+	select = HeroSelect.new()
+	select.name = "HeroSelect"
+	add_child(select)
+	select.setup(self)
+	select.confirmed.connect(_on_hero_confirmed)
+	select.cancelled.connect(_on_select_cancelled)
+	select.open()
+
+
+func _on_hero_confirmed(id: String) -> void:
+	Game.select_hero(id)
+	await hud.fade_to(1.0, 0.55)
+	if select:
+		select.close()
+		select = null
 	episode.start()
+
+
+func _on_select_cancelled() -> void:
+	if select:
+		select.close()
+		select = null
+	menu.show_page("main")
+	episode.menu_idle(true)
 
 
 ## Пресеты графики: окружение, глубина резкости, масштаб рендера и тени.
@@ -181,6 +207,9 @@ func dev_menu(p: String) -> void:
 	if p == "main" and episode.stage != "menu":
 		episode.stage = "menu"
 		episode.menu_idle()
+	# как в настоящем запуске: «Играть» ведёт на выбор героя
+	if p == "main" and not menu.play_pressed.is_connected(_on_play):
+		menu.play_pressed.connect(_on_play)
 	menu.show_page(p, "main")
 
 
@@ -195,7 +224,65 @@ func dev_fps(tag := "") -> void:
 func dev_start() -> void:
 	episode.stage = "menu"
 	menu.hide_all()
+	_on_hero_confirmed(Game.hero_id)
+
+
+## Экран выбора героя для съёмки: id — кого выбрать заранее (без сохранения).
+func dev_select(id := "") -> void:
+	if id != "":
+		Game.hero_id = id
+	episode.stage = "menu"
+	hero.input_enabled = false
+	menu.hide_all()
 	_on_play()
+
+
+func dev_select_step(d: int) -> void:
+	if select:
+		select.busy = false
+		select.step(d)
+
+
+func dev_select_confirm() -> void:
+	if select:
+		select.busy = false
+		select._confirm()
+
+
+func dev_pause(on := true) -> void:
+	menu.set_paused(on)
+
+
+## Настоящее нажатие клавиши (через очередь ввода, как с клавиатуры).
+func dev_key(key_name: String) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = OS.find_keycode_from_string(key_name)
+		ev.physical_keycode = ev.keycode
+		ev.pressed = down
+		Input.parse_input_event(ev)
+
+
+## Настоящий клик мышью в точке экрана (сначала наведение, потом нажатие и отпускание).
+func dev_click(x: float, y: float) -> void:
+	var at := Vector2(x, y)
+	var mv := InputEventMouseMotion.new()
+	mv.position = at
+	mv.global_position = at
+	Input.parse_input_event(mv)
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.position = at
+		ev.global_position = at
+		ev.pressed = down
+		Input.parse_input_event(ev)
+
+
+## Сменить героя без сохранения настроек (кадры для всех трёх).
+func dev_hero(id: String) -> void:
+	Game.hero_id = id
+	Game.hero_changed.emit()
 
 
 func dev_hud(on: bool) -> void:

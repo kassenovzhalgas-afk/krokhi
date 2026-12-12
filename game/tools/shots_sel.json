@@ -1,0 +1,7 @@
+{"frames": 60, "shots": [
+  {"name": "s02_select", "call": "dev_select", "args": ["Iskra"], "frames": 170},
+  {"name": "s03_stella", "call": "dev_select_step", "args": [1], "frames": 80},
+  {"name": "s04_volt", "call": "dev_select_step", "args": [1], "frames": 80},
+  {"name": "s06_confirm", "call": "dev_select_confirm", "frames": 40},
+  {"name": "s07_push", "frames": 40}
+]}

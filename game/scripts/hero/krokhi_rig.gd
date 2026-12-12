@@ -46,8 +46,9 @@ func _invalid(reason: String) -> bool:
 	return false
 
 
-func attach(parent: Node, portrait := false) -> bool:
-	var choice := selection()
+## id — какого героя поставить (по умолчанию — выбранного в Game; экран выбора ставит всех троих).
+func attach(parent: Node, portrait := false, id := "") -> bool:
+	var choice := id if id != "" else selection()
 	if choice == "Original":
 		return false
 	var path := PATH % choice
@@ -185,6 +186,23 @@ func _look(angles: Vector2) -> void:
 func portrait_step(delta: float, look: Vector2, expression: String, blink: float) -> void:
 	_remove_look()
 	player.advance(delta)
+	_look(look)
+	express(delta, expression, blink)
+
+
+## Экран выбора героя: Idle или прыжок на месте. jump — доля клипа Jump (0..1), −1 — стоим.
+## Клип ведём по времени прыжка, чтобы поза совпадала с подъёмом модели.
+func showcase_step(delta: float, look: Vector2, expression: String, blink: float, jump := -1.0) -> void:
+	_remove_look()
+	if jump >= 0.0:
+		if player.current_animation != _clips.Jump:
+			player.play(_clips.Jump, 0.1)
+		var dt := _jump_length * minf(jump, 0.97) - player.current_animation_position
+		player.advance(maxf(dt, 0.0))
+	else:
+		if player.current_animation != _clips.Idle:
+			player.play(_clips.Idle, 0.3)
+		player.advance(delta)
 	_look(look)
 	express(delta, expression, blink)
 

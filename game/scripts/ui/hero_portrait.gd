@@ -195,10 +195,11 @@ func _draw() -> void:
 	# подложка-кружок и кольцо рисуются вокруг портрета (сам портрет — дочерний TextureRect)
 	var c := size * 0.5
 	var r := minf(size.x, size.y) * 0.5
-	draw_circle(c, r + 5.0, Color(0, 0, 0.02, 0.4))
+	var tint := UiKit.hero_tint()
+	draw_circle(c, r + 4.0, UiKit.PLUM)
 	for i in 12:
 		var k := float(i) / 11.0
-		draw_circle(c + Vector2(0, -r * 0.18 * k), r * (1.0 - 0.6 * k), Color(0.3, 0.18, 0.42).lerp(Color(0.62, 0.3, 0.42), k))
-	draw_arc(c, r + 1.0, 0.0, TAU, 72, Color(UiKit.AMBER, 0.9), 3.0, true)
+		draw_circle(c + Vector2(0, -r * 0.18 * k), r * (1.0 - 0.6 * k), Color(0.24, 0.14, 0.38).lerp(Color(0.5, 0.3, 0.55), k))
+	draw_arc(c, r + 0.5, 0.0, TAU, 72, Color(tint.lightened(0.15), 0.95), 3.5, true)
 	if ring_glow > 0.0:
-		draw_arc(c, r + 5.0, 0.0, TAU, 72, Color(UiKit.AMBER, ring_glow * 0.5), 4.0, true)
+		draw_arc(c, r + 6.0, 0.0, TAU, 72, Color(tint, ring_glow * 0.6), 4.0, true)

@@ -1,39 +1,50 @@
 class_name Menu
 extends CanvasLayer
-## Главное меню, пауза, настройки и «Как играть». Строится кодом в стиле HUD.
+## Главное меню, пауза, настройки и «Как играть» — в мультяшном стиле больших приключений:
+## пухлый прыгающий логотип, кнопки-наклейки на пружинках, искорки, размытый фон под паузой,
+## в паузе — живой герой с репликой. Строится кодом.
 
 signal play_pressed
 
-const C_AMBER := Color(1.0, 0.72, 0.25)
-const C_TEXT := Color(0.94, 0.95, 0.98)
-const C_DIM := Color(0.66, 0.70, 0.80)
 const QUALITY_NAMES := ["Низкое", "Среднее", "Высокое", "Ультра"]
+const LOGO_COLORS := [Color(1.0, 0.83, 0.36), Color(1.0, 0.72, 0.29), Color(1.0, 0.62, 0.29), Color(1.0, 0.54, 0.36), Color(1.0, 0.48, 0.43)]
 
-var font: FontVariation
-var font_bold: FontVariation
 var root: Control
 var dim_bg: ColorRect
+var blur_bg: ColorRect
 var pages := {}
 var page := ""
 var paused := false
 var _back_page := "main"
-var _quality_label: Label
+var _quality_btns: Array[Button] = []
+var _pause_task: Label
+var _pause_task_box: PanelContainer
+var _pause_portrait: HeroPortrait
+var _pause_name: Label
+var _pause_quip: Label
+var _pause_bubble: PanelContainer
+var _pause_tail: Control
+var _logo: UiFx.WaveText
 
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	font = UiKit.font(520)
-	font_bold = UiKit.font(800, 2)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# корень меню виден всегда — он не должен ловить мышь (иначе камера не крутится)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _theme()
 	add_child(root)
+	blur_bg = ColorRect.new()
+	blur_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blur_bg.material = UiFx.shader_material(UiFx.BLUR_SHADER)
+	blur_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(blur_bg)
 	dim_bg = ColorRect.new()
 	dim_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim_bg.color = Color(0.03, 0.02, 0.07, 0.6)
+	dim_bg.color = Color(0.03, 0.02, 0.07, 0.35)
+	dim_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(dim_bg)
 	_build_main()
 	_build_pause()
@@ -46,112 +57,107 @@ func _ready() -> void:
 
 func _theme() -> Theme:
 	var t := Theme.new()
-	t.default_font = font
+	t.default_font = UiKit.toy(0.35)
 	t.default_font_size = 24
-	t.set_color("font_color", "Label", C_TEXT)
-	# пункты меню как в больших играх: без рамок; выбранный — янтарная полоса слева и мягкая подсветка
-	var normal := _box(Color(1, 1, 1, 0.0), Color(0, 0, 0, 0), 0)
-	var hover := _box(Color(1.0, 0.71, 0.24, 0.13), C_AMBER, 4)
-	var pressed := _box(Color(1.0, 0.71, 0.24, 0.28), Color(1.0, 0.84, 0.5), 4)
-	for st in ["normal", "disabled"]:
-		t.set_stylebox(st, "Button", normal)
-	t.set_stylebox("hover", "Button", hover)
-	t.set_stylebox("focus", "Button", hover)
-	t.set_stylebox("pressed", "Button", pressed)
-	t.set_stylebox("hover_pressed", "Button", pressed)
-	t.set_color("font_color", "Button", Color(C_TEXT, 0.82))
-	t.set_color("font_hover_color", "Button", Color(1.0, 0.87, 0.62))
-	t.set_color("font_focus_color", "Button", Color(1.0, 0.87, 0.62))
-	t.set_color("font_pressed_color", "Button", Color.WHITE)
-	t.set_font("font", "Button", UiKit.font(640))
-	t.set_font_size("font_size", "Button", 28)
-	# ползунки
+	t.set_color("font_color", "Label", UiKit.CREAM)
+	# ползунки: толстая сливовая дорожка, заливка янтарём, круглая ручка-наклейка
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(1, 1, 1, 0.12)
-	track.set_corner_radius_all(4)
-	track.content_margin_top = 4
-	track.content_margin_bottom = 4
+	track.bg_color = Color(0.05, 0.03, 0.1, 0.9)
+	track.set_corner_radius_all(9)
+	track.set_border_width_all(2)
+	track.border_color = Color(1, 0.94, 0.86, 0.18)
+	track.content_margin_top = 6
+	track.content_margin_bottom = 6
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = C_AMBER
-	fill.set_corner_radius_all(4)
-	fill.content_margin_top = 4
-	fill.content_margin_bottom = 4
+	fill.bg_color = UiKit.AMBER
+	fill.set_corner_radius_all(9)
+	fill.content_margin_top = 6
+	fill.content_margin_bottom = 6
 	t.set_stylebox("slider", "HSlider", track)
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
-	var knob := _knob()
-	t.set_icon("grabber", "HSlider", knob)
-	t.set_icon("grabber_highlight", "HSlider", knob)
+	t.set_icon("grabber", "HSlider", _knob(false))
+	t.set_icon("grabber_highlight", "HSlider", _knob(true))
 	return t
 
 
-func _knob() -> ImageTexture:
-	var img := Image.create(26, 26, false, Image.FORMAT_RGBA8)
-	for y in 26:
-		for x in 26:
-			var d := Vector2(x - 12.5, y - 12.5).length()
-			var a := clampf(12.0 - d, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1, 1, 1, a))
+func _knob(hot: bool) -> ImageTexture:
+	var n := 36
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := n * 0.5
+	for y in n:
+		for x in n:
+			var d := Vector2(x + 0.5 - c, y + 0.5 - c).length()
+			var col := Color(0, 0, 0, 0)
+			if d < 16.5:
+				col = UiKit.PLUM
+				col.a = clampf(16.5 - d, 0.0, 1.0)
+			if d < 12.5:
+				var inner := UiKit.CREAM if hot else Color(1.0, 0.9, 0.7)
+				if y < c - 3 and d < 9.0:
+					inner = inner.lerp(Color.WHITE, 0.5)
+				col = UiKit.PLUM.lerp(inner, clampf(12.5 - d, 0.0, 1.0))
+			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
 
 
-func _box(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.corner_radius_top_right = 14
-	s.corner_radius_bottom_right = 14
-	s.corner_radius_top_left = 3
-	s.corner_radius_bottom_left = 3
-	s.border_width_left = left
-	s.border_color = border
-	s.anti_aliasing = true
-	s.content_margin_left = 26
-	s.content_margin_right = 28
-	s.content_margin_top = 10
-	s.content_margin_bottom = 10
-	return s
-
-
-func _panel() -> PanelContainer:
+func _card(min_w := 0.0) -> PanelContainer:
 	var p := PanelContainer.new()
-	var s := UiKit.panel(UiKit.INK_DEEP, 26, 44.0)
-	s.shadow_size = 30
-	s.shadow_color = Color(0, 0, 0.02, 0.5)
-	p.add_theme_stylebox_override("panel", s)
+	p.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.09, 0.055, 0.16, 0.95), 34, 40.0))
+	p.custom_minimum_size = Vector2(min_w, 0)
 	return p
 
 
-func _label(text: String, size: int, color := C_TEXT, f: Font = null) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	if f:
-		l.add_theme_font_override("font", f)
-	return l
-
-
-func _button(text: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(380, 58)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.focus_mode = Control.FOCUS_ALL
+func _button(text: String, cb: Callable, size := 36) -> UiFx.StickerButton:
+	var b := UiFx.StickerButton.new(text, size)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(func():
 		Sfx.play("ui_select", -6.0)
 		cb.call())
-	b.mouse_entered.connect(func():
-		b.grab_focus())
-	b.focus_entered.connect(func():
-		Sfx.play("ui_select", -20.0, 0.0, 1.5))
 	return b
 
 
 func _center(c: Control) -> CenterContainer:
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cc.add_child(c)
 	return cc
+
+
+func _spacer(h: float, expand := false) -> Control:
+	var s := Control.new()
+	s.custom_minimum_size = Vector2(0, h)
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if expand:
+		s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return s
+
+
+func _outlined(text: String, size: int, color := UiKit.CREAM, emb := 0.5) -> Label:
+	var l := UiKit.label(text, size, color, UiKit.toy(emb))
+	l.add_theme_color_override("font_outline_color", UiKit.PLUM)
+	l.add_theme_constant_override("outline_size", maxi(5, int(size * 0.26)))
+	return l
+
+
+func _left_shade(w := 1150.0) -> TextureRect:
+	var shade := TextureRect.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.05, 0.02, 0.1, 0.72))
+	g.set_color(1, Color(0.05, 0.02, 0.1, 0.0))
+	g.add_point(0.5, Color(0.05, 0.02, 0.1, 0.42))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 8
+	shade.texture = gt
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	shade.offset_right = w
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return shade
 
 
 func _add_page(name_: String, c: Control) -> void:
@@ -166,58 +172,49 @@ func _build_main() -> void:
 	var page_root := Control.new()
 	page_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	page_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page_root.add_child(_left_shade())
+	UiFx.sparkles(page_root, Rect2(0, 0, 1920, 1080), 36)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	v.offset_left = 120
-	v.offset_right = 720
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 14)
-	var t := _label("КРОХИ", 140, Color(1.0, 0.8, 0.4), UiKit.font(880, 10))
-	t.add_theme_color_override("font_shadow_color", Color(1.0, 0.45, 0.1, 0.5))
-	t.add_theme_constant_override("shadow_offset_x", 0)
-	t.add_theme_constant_override("shadow_offset_y", 0)
-	t.add_theme_constant_override("shadow_outline_size", 30)
-	var s := UiKit.caption("Эпизод 1  ·  Пульт", 22, C_TEXT)
-	var tag := _label("Маленькие мастера чинят большие вещи — изнутри.", 22, C_DIM)
-	v.add_child(t)
-	v.add_child(s)
+	v.offset_left = 96
+	v.offset_right = 96 + 820
+	v.offset_top = 56
+	v.offset_bottom = -54
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_logo = UiFx.WaveText.new("КРОХИ", 178, LOGO_COLORS, 1.9)
+	_logo.centered = false
+	_logo.tilt = 0.05
+	v.add_child(_logo)
+	var rib := UiFx.Ribbon.new("ЭПИЗОД 1  ·  ПУЛЬТ", 23)
+	rib.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(rib)
+	v.add_child(_spacer(6))
+	var tag := _outlined("Маленькие мастера чинят большие вещи — изнутри.", 27, UiKit.CREAM, 0.6)
 	v.add_child(tag)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 40)
-	v.add_child(gap)
-	var play := _button("Играть", func(): _on_play())
+	v.add_child(_spacer(30, true))
+	var play := _button("Играть", func(): _on_play(), 50)
 	play.name = "Play"
 	v.add_child(play)
-	v.add_child(_button("Как играть", func(): show_page("controls", "main")))
-	v.add_child(_button("Настройки", func(): show_page("settings", "main")))
-	v.add_child(_button("Выход", func(): get_tree().quit()))
-	for b in v.get_children():
-		if b is Button:
-			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(_button("Как играть", func(): show_page("controls", "main"), 38))
+	v.add_child(_button("Настройки", func(): show_page("settings", "main"), 38))
+	v.add_child(_button("Выход", func(): get_tree().quit(), 38))
+	v.add_child(_spacer(30, true))
+	var foot := _outlined("NIS GameJam 2026  ·  Godot 4.8  ·  модели, звук и код сделаны на джеме", 18, Color(UiKit.DIM, 0.85), 0.4)
+	v.add_child(foot)
 	page_root.add_child(v)
-	var picker := HeroPicker.new()
-	picker.name = "HeroPicker"
-	page_root.add_child(picker)
-	picker.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	picker.offset_left = -810
-	picker.offset_right = -210
-	picker.offset_top = -406
-	picker.offset_bottom = 406
-	var foot := _label("NIS GameJam 2026 · Godot 4.8 · вся графика и звук сделаны в рамках джема", 18, Color(0.6, 0.64, 0.74, 0.8))
-	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	foot.position = Vector2(120, -70)
-	foot.anchor_top = 1.0
-	foot.anchor_bottom = 1.0
-	foot.offset_top = -70
-	foot.offset_left = 120
-	page_root.add_child(foot)
+	var hb := UiFx.HintBar.new([[["↑", "↓"], "выбрать"], [["ENTER"], "ок"]], 19)
+	hb.align_right = true
+	hb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	hb.offset_left = -hb.custom_minimum_size.x - 70
+	hb.offset_right = -70
+	hb.offset_top = -86
+	hb.offset_bottom = -42
+	page_root.add_child(hb)
 	_add_page("main", page_root)
 
 
 func _on_play() -> void:
-	var picker: Node = pages["main"].get_node_or_null("HeroPicker")
-	if picker:
-		picker.queue_free()
 	hide_all()
 	play_pressed.emit()
 
@@ -225,22 +222,109 @@ func _on_play() -> void:
 # ------------------------------------------------------------------ пауза
 
 func _build_pause() -> void:
-	var p := _panel()
+	var page_root := Control.new()
+	page_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	var t := _label("ПАУЗА", 44, C_AMBER, font_bold)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	v.offset_left = 110
+	v.offset_right = 110 + 760
+	v.offset_top = 70
+	v.offset_bottom = -60
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := UiFx.WaveText.new("ПАУЗА", 128, [Color(1.0, 0.93, 0.8)], 1.8)
+	t.centered = false
 	v.add_child(t)
-	var resume := _button("Продолжить", func(): set_paused(false))
+	_pause_task_box = PanelContainer.new()
+	_pause_task_box.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.09, 0.055, 0.16, 0.92), 22, 18.0))
+	_pause_task_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 12)
+	var cap := UiKit.caption("Сейчас", 15, UiKit.AMBER)
+	_pause_task = UiKit.label("", 23, UiKit.CREAM, UiKit.toy(0.55))
+	_pause_task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_task.custom_minimum_size = Vector2(520, 0)
+	th.add_child(cap)
+	th.add_child(_pause_task)
+	_pause_task_box.add_child(th)
+	v.add_child(_pause_task_box)
+	v.add_child(_spacer(26, true))
+	var resume := _button("Продолжить", func(): set_paused(false), 40)
 	resume.name = "Resume"
 	v.add_child(resume)
-	v.add_child(_button("Как играть", func(): show_page("controls", "pause")))
-	v.add_child(_button("Настройки", func(): show_page("settings", "pause")))
-	v.add_child(_button("Начать эпизод заново", func(): _restart(true)))
-	v.add_child(_button("Главное меню", func(): _restart(false)))
-	v.add_child(_button("Выйти из игры", func(): get_tree().quit()))
-	p.add_child(v)
-	_add_page("pause", _center(p))
+	v.add_child(_button("Как играть", func(): show_page("controls", "pause"), 34))
+	v.add_child(_button("Настройки", func(): show_page("settings", "pause"), 34))
+	v.add_child(_button("Начать эпизод заново", func(): _restart(true), 34))
+	v.add_child(_button("Главное меню", func(): _restart(false), 34))
+	v.add_child(_button("Выйти из игры", func(): get_tree().quit(), 34))
+	v.add_child(_spacer(20, true))
+	page_root.add_child(v)
+	# справа — живой герой и его реплика
+	var right := Control.new()
+	right.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	right.offset_left = -760
+	right.offset_right = -120
+	right.offset_top = -470
+	right.offset_bottom = 470
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page_root.add_child(right)
+	var glow := PauseGlow.new()
+	glow.position = Vector2(40, 120)
+	glow.size = Vector2(560, 740)
+	right.add_child(glow)
+	_pause_portrait = HeroPortrait.new()
+	_pause_portrait.full_body = true
+	_pause_portrait.position = Vector2(50, 150)
+	_pause_portrait.size = Vector2(540, 660)
+	right.add_child(_pause_portrait)
+	_pause_name = UiKit.title("", 54, UiKit.CREAM, 1.5)
+	_pause_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_name.position = Vector2(20, 812)
+	_pause_name.size = Vector2(600, 80)
+	right.add_child(_pause_name)
+	var bubble := PanelContainer.new()
+	var bs := UiKit.sticker(UiKit.CREAM, 26, 22.0, UiKit.PLUM, 4)
+	bubble.add_theme_stylebox_override("panel", bs)
+	_pause_bubble = bubble
+	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_quip = UiKit.label("", 24, UiKit.PLUM, UiKit.toy(0.8))
+	_pause_quip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_quip.custom_minimum_size = Vector2(400, 0)
+	bubble.add_child(_pause_quip)
+	right.add_child(bubble)
+	var tail := BubbleTail.new()
+	tail.size = Vector2(60, 40)
+	right.add_child(tail)
+	_pause_tail = tail
+	_add_page("pause", page_root)
+
+
+class PauseGlow extends Control:
+	## Мягкое пятно света цвета героя за его фигурой и пятачок под ногами.
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var tint := UiKit.hero_tint()
+		var c := Vector2(size.x * 0.5, size.y * 0.5)
+		for i in 18:
+			draw_circle(c, 300.0 - i * 15.0, Color(tint, 0.016))
+		draw_set_transform(Vector2(size.x * 0.5, size.y - 66), 0.0, Vector2(1, 0.22))
+		draw_circle(Vector2.ZERO, 200.0, Color(0.03, 0.015, 0.06, 0.32))
+		draw_arc(Vector2.ZERO, 200.0, 0.0, TAU, 96, Color(tint, 0.45 + 0.2 * sin(_t * 3.0)), 6.0, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+class BubbleTail extends Control:
+	## Хвостик облачка реплики.
+	func _draw() -> void:
+		var pts := PackedVector2Array([Vector2(0, 0), Vector2(46, 0), Vector2(30, 34)])
+		draw_colored_polygon(pts, UiKit.CREAM)
+		draw_polyline(PackedVector2Array([Vector2(0, 2), Vector2(30, 34), Vector2(46, 2)]), UiKit.PLUM, 4.0, true)
 
 
 func _restart(skip_menu: bool) -> void:
@@ -255,6 +339,7 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_fill_pause()
 		show_page("pause")
 		Sfx.set_music_volume(-20.0, 0.3)
 	else:
@@ -263,50 +348,84 @@ func set_paused(on: bool) -> void:
 		Sfx.set_music_volume(-11.0, 0.6)
 
 
+func _fill_pause() -> void:
+	var main := get_tree().current_scene
+	var task := ""
+	if main and main.get("hud"):
+		task = main.hud.current_task()
+	_pause_task.text = task if task != "" else "Почини пульт изнутри"
+	_pause_name.text = Game.hero_name().to_upper()
+	_pause_name.add_theme_color_override("font_color", UiKit.hero_tint().lightened(0.12))
+	_pause_quip.text = str(Game.hero_info().get("quip", ""))
+	_layout_bubble.call_deferred()
+	_pause_portrait.express("laugh", 1.4)
+
+
+## Облачко реплики растёт вверх от макушки героя, хвостик — по центру нижнего края.
+func _layout_bubble() -> void:
+	_pause_bubble.reset_size()
+	var sz := _pause_bubble.get_combined_minimum_size()
+	_pause_bubble.size = sz
+	var bottom := 168.0
+	var cx := 330.0
+	_pause_bubble.position = Vector2(cx - sz.x * 0.5, bottom - sz.y)
+	_pause_tail.position = Vector2(cx - 23.0, bottom - 4.0)
+
+
 # ------------------------------------------------------------------ настройки
 
 func _build_settings() -> void:
-	var p := _panel()
-	p.custom_minimum_size = Vector2(760, 0)
+	var p := _card(880)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
-	var t := _label("НАСТРОЙКИ", 40, C_AMBER, font_bold)
+	v.add_theme_constant_override("separation", 20)
+	var t := UiKit.title("НАСТРОЙКИ", 56, UiKit.CREAM, 1.5)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	# качество
+	# качество: четыре пилюли
 	var qrow := HBoxContainer.new()
 	qrow.add_theme_constant_override("separation", 12)
-	var ql := _label("Графика", 24)
-	ql.custom_minimum_size = Vector2(250, 0)
+	var ql := UiKit.label("Графика", 26, UiKit.CREAM, UiKit.toy(0.7))
+	ql.custom_minimum_size = Vector2(230, 0)
 	qrow.add_child(ql)
-	var left := _button("◀", func(): _step_quality(-1))
-	left.custom_minimum_size = Vector2(64, 54)
-	var right := _button("▶", func(): _step_quality(1))
-	right.custom_minimum_size = Vector2(64, 54)
-	_quality_label = _label("", 24, C_TEXT, font_bold)
-	_quality_label.custom_minimum_size = Vector2(200, 0)
-	_quality_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	qrow.add_child(left)
-	qrow.add_child(_quality_label)
-	qrow.add_child(right)
+	for i in QUALITY_NAMES.size():
+		var b := Button.new()
+		b.text = QUALITY_NAMES[i]
+		b.focus_mode = Control.FOCUS_ALL
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.custom_minimum_size = Vector2(138, 52)
+		b.add_theme_font_override("font", UiKit.toy(1.0))
+		b.add_theme_font_size_override("font_size", 21)
+		b.pressed.connect(func():
+			Sfx.play("ui_select", -8.0)
+			Game.set_quality(i)
+			Game.save_settings()
+			_refresh_quality())
+		b.mouse_entered.connect(func(): b.grab_focus())
+		qrow.add_child(b)
+		_quality_btns.append(b)
 	v.add_child(qrow)
 	v.add_child(_slider_row("Музыка", "music"))
 	v.add_child(_slider_row("Звуки", "sfx"))
 	v.add_child(_slider_row("Фон комнаты", "ambience"))
 	v.add_child(_slider_row("Мышь", "mouse", 0.3, 2.5))
-	var fs := CheckButton.new()
-	fs.text = "Полный экран"
-	fs.add_theme_font_size_override("font_size", 24)
-	fs.button_pressed = Game.settings["fullscreen"]
-	fs.toggled.connect(func(on: bool):
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 12)
+	var fl := UiKit.label("Полный экран", 26, UiKit.CREAM, UiKit.toy(0.7))
+	fl.custom_minimum_size = Vector2(230, 0)
+	frow.add_child(fl)
+	var sw := Switch.new()
+	sw.button_pressed = Game.settings["fullscreen"]
+	sw.toggled.connect(func(on: bool):
+		Sfx.play("ui_select", -8.0)
 		Game.settings["fullscreen"] = on
 		Game.apply_settings()
 		Game.save_settings())
-	v.add_child(fs)
-	var hint := _label("Если игра подтормаживает — поставь графику «Низкое».", 18, C_DIM)
+	frow.add_child(sw)
+	v.add_child(frow)
+	var hint := UiKit.label("Если игра подтормаживает — поставь графику «Низкое».", 20, UiKit.DIM, UiKit.toy(0.4))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(hint)
-	var back := _button("Назад", func(): show_page(_back_page))
+	var back := _button("Назад", func(): show_page(_back_page), 34)
 	back.name = "Back"
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(back)
@@ -315,18 +434,51 @@ func _build_settings() -> void:
 	_refresh_quality()
 
 
+class Switch extends Button:
+	## Переключатель-пилюля: кружок едет вправо, дорожка заливается янтарём.
+	var _k := 0.0
+
+	func _init() -> void:
+		toggle_mode = true
+		flat = true
+		focus_mode = Control.FOCUS_ALL
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		custom_minimum_size = Vector2(96, 52)
+		var empty := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+			add_theme_stylebox_override(st, empty)
+		mouse_entered.connect(func(): grab_focus())
+
+	func _process(delta: float) -> void:
+		_k = move_toward(_k, 1.0 if button_pressed else 0.0, delta * 6.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2(4, 8), Vector2(size.x - 8, 36))
+		var on := smoothstep(0.0, 1.0, _k)
+		UiKit.draw_pill(self, r, Color(0.05, 0.03, 0.1).lerp(UiKit.AMBER, on), UiKit.PLUM, 3.0, 4.0)
+		if has_focus():
+			draw_arc(r.get_center(), r.size.x * 0.5 + 6.0, 0.0, TAU, 48, Color(UiKit.AMBER, 0.0), 1.0)
+			UiKit.round_rect(self, Rect2(r.position - Vector2(7, 7), r.size + Vector2(14, 14)), 26, Color(UiKit.AMBER, 0.16))
+		var x := lerpf(r.position.x + 18.0, r.end.x - 18.0, on)
+		draw_circle(Vector2(x, r.get_center().y + 2), 17.0, Color(0.03, 0.01, 0.07, 0.4))
+		draw_circle(Vector2(x, r.get_center().y), 17.0, UiKit.PLUM)
+		draw_circle(Vector2(x, r.get_center().y), 13.5, UiKit.CREAM)
+
+
 func _slider_row(text: String, key: String, lo := 0.0, hi := 1.0) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	var l := _label(text, 24)
-	l.custom_minimum_size = Vector2(250, 0)
+	var l := UiKit.label(text, 26, UiKit.CREAM, UiKit.toy(0.7))
+	l.custom_minimum_size = Vector2(230, 0)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = 0.01
 	s.value = float(Game.settings[key])
-	s.custom_minimum_size = Vector2(380, 40)
+	s.custom_minimum_size = Vector2(588, 44)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	s.value_changed.connect(func(val: float):
 		Game.settings[key] = val
 		Game.apply_settings()
@@ -340,48 +492,79 @@ func _slider_row(text: String, key: String, lo := 0.0, hi := 1.0) -> HBoxContain
 	return row
 
 
-func _step_quality(d: int) -> void:
-	Game.set_quality(posmod(Game.quality + d, 4))
-	Game.save_settings()
-	_refresh_quality()
-
-
 func _refresh_quality() -> void:
-	_quality_label.text = QUALITY_NAMES[Game.quality]
+	for i in _quality_btns.size():
+		var b := _quality_btns[i]
+		var on := i == Game.quality
+		var n := StyleBoxFlat.new()
+		n.bg_color = UiKit.AMBER if on else Color(0.05, 0.03, 0.1, 0.85)
+		n.set_corner_radius_all(26)
+		n.set_border_width_all(3)
+		n.border_color = UiKit.PLUM if on else Color(1, 0.94, 0.86, 0.2)
+		n.anti_aliasing = true
+		var h := n.duplicate() as StyleBoxFlat
+		h.border_color = UiKit.AMBER
+		h.bg_color = n.bg_color.lightened(0.1) if on else Color(0.16, 0.1, 0.26, 0.95)
+		b.add_theme_stylebox_override("normal", n)
+		b.add_theme_stylebox_override("hover", h)
+		b.add_theme_stylebox_override("focus", h)
+		b.add_theme_stylebox_override("pressed", h)
+		b.add_theme_stylebox_override("hover_pressed", h)
+		var fc := UiKit.PLUM if on else UiKit.CREAM
+		for k in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(k, fc)
 
 
 # ------------------------------------------------------------------ управление
 
+class KeyRow extends Control:
+	## Строка «клавиши → что делают»: настоящие кейкапы и подпись.
+	var keys: Array = []
+	var text := ""
+
+	func _init(k: Array = [], t := "") -> void:
+		keys = k
+		text = t
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(390, 46)
+
+	func _draw() -> void:
+		var x := 0.0
+		for k in keys:
+			var w := UiKit.key_width(k, 16)
+			UiKit.draw_key(self, Rect2(Vector2(x, 5), Vector2(w, 36)), k, 16)
+			x += w + 6.0
+		UiKit.draw_text(self, UiKit.toy(0.6), Vector2(maxf(x + 10.0, 120.0), 31), text, 22, UiKit.CREAM)
+
+
 func _build_controls() -> void:
-	var p := _panel()
+	var p := _card(980)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	var t := _label("КАК ИГРАТЬ", 40, C_AMBER, font_bold)
+	v.add_theme_constant_override("separation", 14)
+	var t := UiKit.title("КАК ИГРАТЬ", 56, UiKit.CREAM, 1.5)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var story := _label("Ты — кроха-мастер размером с рисинку. Пульт от телевизора сломался,\nи чинить его нужно изнутри: паяльником, проводами и законом Ома.", 20, C_DIM)
+	var story := UiKit.label("Ты — кроха-мастер размером с рисинку. Пульт от телевизора сломался,\nи чинить его нужно изнутри: паяльником, проводами и законом Ома.", 22, UiKit.DIM, UiKit.toy(0.45))
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(story)
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 34)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("h_separation", 40)
+	grid.add_theme_constant_override("v_separation", 6)
 	var rows := [
-		["W A S D", "ходить"], ["Мышь", "крутить камеру"], ["Колёсико", "приблизить / отдалить камеру"], ["Пробел", "прыжок"],
-		["E", "взять · припаять · выпаять"], ["Q", "бросить то, что несёшь"], ["Tab", "тетрадь с законом Ома"],
-		["H", "подсказка"], ["Enter / клик", "следующая реплика"], ["Esc", "пауза"],
+		[["W", "A", "S", "D"], "ходить"], [["МЫШЬ"], "крутить камеру"],
+		[["КОЛЁСИКО"], "камера ближе / дальше"], [["ПРОБЕЛ"], "прыжок"],
+		[["E"], "взять · припаять · выпаять"], [["Q"], "бросить то, что несёшь"],
+		[["TAB"], "тетрадь с законом Ома"], [["H"], "подсказка"],
+		[["ENTER"], "следующая реплика"], [["ESC"], "пауза"],
 	]
 	for r in rows:
-		var k := _label(r[0], 24, C_AMBER, font_bold)
-		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		k.custom_minimum_size = Vector2(230, 0)
-		grid.add_child(k)
-		grid.add_child(_label(r[1], 24))
+		grid.add_child(KeyRow.new(r[0], r[1]))
 	v.add_child(grid)
-	var pad := _label("Геймпад тоже работает: стик — ходить, A — прыжок, X — действие, B — бросить, крестовина вверх/вниз — камера.", 18, C_DIM)
+	var pad := UiKit.label("Геймпад тоже работает: стик — ходить, A — прыжок, X — действие, B — бросить, крестовина — камера.", 19, UiKit.DIM, UiKit.toy(0.4))
 	pad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(pad)
-	var back := _button("Назад", func(): show_page(_back_page))
+	var back := _button("Назад", func(): show_page(_back_page), 34)
 	back.name = "Back"
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(back)
@@ -395,6 +578,7 @@ func hide_all() -> void:
 	for k in pages:
 		pages[k].visible = false
 	dim_bg.visible = false
+	blur_bg.visible = false
 	page = ""
 
 
@@ -404,13 +588,17 @@ func show_page(name_: String, back := "") -> void:
 	for k in pages:
 		pages[k].visible = k == name_
 	page = name_
-	dim_bg.visible = name_ != "main"
-	if name_ == "main":
-		dim_bg.visible = true
-		dim_bg.color = Color(0.01, 0.015, 0.04, 0.35)
-	else:
-		dim_bg.color = Color(0.01, 0.015, 0.04, 0.62)
+	# главное меню — живая сцена без размытия; остальное — поверх размытого кадра
+	blur_bg.visible = name_ != "main"
+	dim_bg.visible = name_ != "main" and _back_page == "main" and name_ != "pause"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var c: Control = pages[name_]
+	c.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(c, "modulate:a", 1.0, 0.22)
+	if name_ == "main":
+		_logo.appear = 0.0
+		tw.parallel().tween_property(_logo, "appear", 1.0, 0.9)
 	await get_tree().process_frame
 	var first := _first_button(pages[name_])
 	if first:
@@ -419,7 +607,7 @@ func show_page(name_: String, back := "") -> void:
 
 func _first_button(n: Node) -> Button:
 	for c in n.get_children():
-		if c is Button and c.text != "◀":
+		if c is Button and c.visible:
 			return c
 		var r := _first_button(c)
 		if r:

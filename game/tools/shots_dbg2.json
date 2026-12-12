@@ -1,0 +1,4 @@
+{"frames": 30, "shots": [
+  {"name": "f01_prompt", "call": "dev_set", "args": ["Episode", "stage", "wire"], "hero": [-12.0, 0.1, 56.5], "hero_yaw": 215, "frames": 110},
+  {"name": "f01b_prompt_close", "hero": [-13.0, 0.1, 54.8], "hero_yaw": 200, "frames": 60}
+]}

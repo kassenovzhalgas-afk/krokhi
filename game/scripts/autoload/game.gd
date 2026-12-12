@@ -7,6 +7,30 @@ signal hero_changed
 
 const HERO_NAMES := {"Iskra": "Искра", "Stella": "Стелла", "Volt": "Вольт"}
 const DEFAULT_HERO := "Iskra"
+## Карточки героев для экрана выбора (характер — только для настроения, на игру не влияет).
+const HERO_INFO := {
+	"Iskra": {
+		"acc": "Искру",
+		"tag": "Горячая голова",
+		"desc": "Бесёнок из блока питания. Паяльник у неё всегда горячий, а искры она не боится — сама искра.",
+		"traits": ["смелая", "паяльщица", "огонёк"],
+		"quip": "Паяльник остывает! Давай скорее назад.",
+	},
+	"Stella": {
+		"acc": "Стеллу",
+		"tag": "Сначала считает — потом паяет",
+		"desc": "Звезда-заколка и тетрадка с формулами. Закон Ома знает наизусть и всегда проверяет расчёт.",
+		"traits": ["умница", "точность", "звёздочка"],
+		"quip": "Пока стоим — пересчитаю ток ещё разок.",
+	},
+	"Volt": {
+		"acc": "Вольта",
+		"tag": "Быстрее тока",
+		"desc": "Изобретатель в очках-гогглах. Очки — от искр, перчатки — от проводов. Разберёт и соберёт что угодно.",
+		"traits": ["изобретатель", "скорость", "очки"],
+		"quip": "Перерыв? Ладно, протру очки.",
+	},
+}
 var hero_id := DEFAULT_HERO
 
 enum Quality { LOW, MEDIUM, HIGH, ULTRA }
@@ -43,8 +67,12 @@ func _ready() -> void:
 					hero_id = id
 
 
-func hero_name() -> String:
-	return HERO_NAMES.get(hero_id, HERO_NAMES[DEFAULT_HERO])
+func hero_name(id := "") -> String:
+	return HERO_NAMES.get(id if id != "" else hero_id, HERO_NAMES[DEFAULT_HERO])
+
+
+func hero_info(id := "") -> Dictionary:
+	return HERO_INFO.get(id if id != "" else hero_id, HERO_INFO[DEFAULT_HERO])
 
 
 func select_hero(id: String) -> void:

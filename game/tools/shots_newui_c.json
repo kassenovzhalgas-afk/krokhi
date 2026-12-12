@@ -1,0 +1,6 @@
+{"frames": 40, "shots": [
+  {"name": "p01_game", "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 90},
+  {"name": "p02_pause", "call": "dev_pause", "args": [true], "frames": 60},
+  {"name": "p03_settings", "call": "dev_menu", "args": ["settings"], "frames": 30},
+  {"name": "p04_controls", "call": "dev_menu", "args": ["controls"], "frames": 30}
+]}

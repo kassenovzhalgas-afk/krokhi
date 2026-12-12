@@ -171,12 +171,17 @@ func setup(m: Node) -> void:
 
 
 ## Главное меню: камера медленно плывёт над платой, играет колыбельная.
-func menu_idle() -> void:
+## fly — плавно прилететь к виду меню (возврат с экрана выбора героя), а не прыгнуть.
+func menu_idle(fly := false) -> void:
 	Sfx.play_music("music_lullaby", -11.0, 3.0)
-	Sfx.play_ambience(-8.0, 3.0)
+	if not fly:
+		Sfx.play_ambience(-8.0, 3.0)
 	var a := [Vector3(1.5, 3.6, 47.5), Vector3(-1.5, 2.2, 62.0)]
 	var b := [Vector3(-0.5, 3.2, 50.0), Vector3(-2.0, 2.1, 62.0)]
-	rig.cutscene(a[0], a[1], 0.0)
+	if fly:
+		await rig.cutscene(a[0], a[1], 1.6)
+	else:
+		rig.cutscene(a[0], a[1], 0.0)
 	while stage == "menu":
 		await rig.cutscene(b[0], b[1], 16.0)
 		if stage != "menu":
@@ -275,7 +280,7 @@ func _physics_process(delta: float) -> void:
 	if act.is_empty():
 		hud.hide_prompt()
 	else:
-		hud.show_prompt(act["key"], act["text"])
+		hud.show_prompt(act["key"], act["text"], act.get("pos"))
 	if Input.is_action_just_pressed("interact") and not act.is_empty() and act["key"] == "E":
 		(act["fn"] as Callable).call()
 	elif Input.is_action_just_pressed("drop") and carried != "":
@@ -294,25 +299,25 @@ func _find_action() -> Dictionary:
 	if carried == "RBurnt":
 		return {"key": "Q", "text": "Выбросить сгоревший резистор"}
 	if wire_state == "free" and carried == "" and (_near(wire.end_point(), 4.2) or _near(wire.p[wire.segments - 3], 3.6)):
-		return {"key": "E", "text": "Взять провод", "fn": _take_wire}
+		return {"key": "E", "text": "Взять провод", "fn": _take_wire, "pos": wire.end_point()}
 	if wire_state == "carried":
 		if _near(p_bat_plus, 3.4):
-			return {"key": "E", "text": "Припаять провод к площадке +3V", "fn": _solder_wire}
+			return {"key": "E", "text": "Припаять провод к площадке +3V", "fn": _solder_wire, "pos": p_bat_plus}
 		return {}
 	if wire_state == "soldered" and _near(p_r1, 4.2):
 		if r1 == "burnt" and carried == "":
-			return {"key": "E", "text": "Выпаять сгоревший резистор", "fn": _desolder}
+			return {"key": "E", "text": "Выпаять сгоревший резистор", "fn": _desolder, "pos": p_r1}
 		if r1 == "empty" and RES.has(carried):
-			return {"key": "E", "text": "Впаять %s в R1" % RES[carried]["label"], "fn": _install}
+			return {"key": "E", "text": "Впаять %s в R1" % RES[carried]["label"], "fn": _install, "pos": p_r1}
 		if RES.has(r1) and carried == "":
-			return {"key": "E", "text": "Выпаять резистор %s" % RES[r1]["label"], "fn": _desolder}
+			return {"key": "E", "text": "Выпаять резистор %s" % RES[r1]["label"], "fn": _desolder, "pos": p_r1}
 	if r1 != "burnt" and (carried == "" or RES.has(carried)):
 		for id in SLOT_ORDER:
 			if tray[id] != null and _near(slot_stand[id], 3.0):
 				var info: Dictionary = RES[id]
 				if carried == "":
-					return {"key": "E", "text": "Взять %s  (%s)" % [info["label"], info["bands"]], "fn": _take_from_tray.bind(id)}
-				return {"key": "E", "text": "Поменять на %s  (%s)" % [info["label"], info["bands"]], "fn": _take_from_tray.bind(id)}
+					return {"key": "E", "text": "Взять %s  (%s)" % [info["label"], info["bands"]], "fn": _take_from_tray.bind(id), "pos": slot_pos[id]}
+				return {"key": "E", "text": "Поменять на %s  (%s)" % [info["label"], info["bands"]], "fn": _take_from_tray.bind(id), "pos": slot_pos[id]}
 	return {}
 
 
@@ -771,7 +776,7 @@ func _success(I: float, formula: String) -> void:
 	hero.jumped.emit()
 	await get_tree().create_timer(1.0).timeout
 	var secs := int(Time.get_ticks_msec() / 1000.0 - t_start)
-	var stats := "Время: %d:%02d   ·   Включений: %d   ·   Сгорело светодиодов: %d" % [secs / 60, secs % 60, attempts, burned]
+	var stats := {"time": "%d:%02d" % [secs / 60, secs % 60], "tries": attempts, "burned": burned}
 	hud.set_task("")
 	hud.show_end(stats)
 

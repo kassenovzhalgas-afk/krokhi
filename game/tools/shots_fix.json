@@ -1,0 +1,10 @@
+{"frames": 50, "shots": [
+  {"name": "f01_prompt", "call": "dev_set", "args": ["Episode", "stage", "wire"], "hero": [-11.0, 0.1, 61.0], "hero_yaw": 220, "frames": 120},
+  {"name": "f02_meter", "call": "dev_hud_call", "args": ["show_current", ["18 мА", 0, "(3 В − 1,2 В) : 100 Ом = 0,018 А"]], "frames": 40},
+  {"name": "f03_toast", "call": "dev_hud_call", "args": ["show_toast", ["Новый резистор — 100 Ом"]], "frames": 40},
+  {"name": "f04_notebook", "call": "dev_notebook", "args": [true], "frames": 40},
+  {"name": "f04b", "call": "dev_notebook", "args": [false], "frames": 20},
+  {"name": "f05_end", "call": "dev_hud_call", "args": ["show_end", [{"time": "4:12", "tries": 2, "burned": 1}]], "frames": 400},
+  {"name": "f06_pause", "call": "dev_pause", "args": [true], "frames": 60},
+  {"name": "f07_settings", "call": "dev_menu", "args": ["settings"], "frames": 30}
+]}

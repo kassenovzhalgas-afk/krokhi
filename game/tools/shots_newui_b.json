@@ -1,0 +1,13 @@
+{"frames": 50, "shots": [
+  {"name": "h01_prompt", "hero": [-11.0, 0.1, 61.0], "hero_yaw": 220, "frames": 120},
+  {"name": "h02_dialog", "call": "dev_say", "frames": 130},
+  {"name": "h02b", "call": "dev_hud_call", "args": ["skip_all", []], "frames": 5},
+  {"name": "h03_meter", "call": "dev_hud_call", "args": ["show_current", ["18 мА", 0, "(3 В − 1,2 В) : 100 Ом = 0,018 А"]], "frames": 80},
+  {"name": "h04_toast", "call": "dev_hud_call", "args": ["show_toast", ["Новый резистор — 100 Ом"]], "frames": 30},
+  {"name": "h05_task_done", "call": "dev_task", "args": ["Отнеси провод к площадке +3V у батареек"], "frames": 12},
+  {"name": "h05b_task_new", "frames": 50},
+  {"name": "h06_notebook", "call": "dev_notebook", "args": [true], "frames": 40},
+  {"name": "h06b", "call": "dev_notebook", "args": [false], "frames": 20},
+  {"name": "h07_meter_burn", "call": "dev_hud_call", "args": ["show_current", ["180 мА", 1, "(3 В − 1,2 В) : 10 Ом = 0,18 А"]], "frames": 70},
+  {"name": "h08_end", "call": "dev_hud_call", "args": ["show_end", [{"time": "4:12", "tries": 2, "burned": 1}]], "frames": 170}
+]}
