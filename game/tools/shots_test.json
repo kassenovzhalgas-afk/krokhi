@@ -1,0 +1,7 @@
+{
+  "frames": 100,
+  "shots": [
+    {"name": "t1_behind", "hero": [-6, 0.1, 62], "hero_yaw": 180, "cam": [-3, 4.2, 70], "look": [-6, 1.6, 61]},
+    {"name": "t2_board", "hero": [0, 0.1, 30], "hero_yaw": 180, "cam": [4, 2.4, 42], "look": [0, 1.2, 28]}
+  ]
+}

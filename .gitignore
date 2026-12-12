@@ -1,0 +1,33 @@
+# Кэш импорта Godot (пересоздаётся сам)
+game/.godot/
+*.tmp
+
+# Сам Godot: 160 МБ, GitHub не принимает файлы больше 100 МБ.
+# Скачивается с https://godotengine.org/download (версия 4.8, не .NET).
+/engine/
+
+# Кадры для проверки картинки
+/shots/
+
+# Сборки игры — выкладываются в GitHub Releases, а не в репозиторий
+/build/
+/export/
+*.exe
+*.pck
+
+# Blender
+*.blend1
+*.blend@
+__pycache__/
+
+# Старая версия на Roblox (на джеме Roblox Studio запрещён)
+*.rbxlx
+*.rbxlx.lock
+*.rbxmx
+/src/
+/sync/
+/screens/
+/tools/apply_sync.lua
+/tools/build_rbxlx.py
+/tools/build_sync.py
+/tools/sync.ps1

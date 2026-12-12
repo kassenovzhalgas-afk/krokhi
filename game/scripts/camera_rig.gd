@@ -1,0 +1,106 @@
+class_name CameraRig
+extends Node3D
+## Камера от третьего лица: орбита мышью/стиком, пружина от стен,
+## мягкое следование, фокус «макро-объектива» всегда на герое.
+
+@export var target_path: NodePath
+@export var pivot_height := 1.75
+@export var distance := 7.5
+@export var min_distance := 2.2
+@export var mouse_sensitivity := 0.0024
+@export var stick_sensitivity := 2.6
+@export var pitch_min_deg := -62.0
+@export var pitch_max_deg := 28.0
+@export var follow_sharpness := 14.0
+
+var yaw := 0.0         # камера сзади (+Z), смотрит вдоль −Z — в сторону телевизора
+var pitch := -0.32
+var input_enabled := true
+var attributes: CameraAttributesPractical
+
+var _target: Node3D
+var _dev_override := false
+var _dev_focus := -1.0
+
+@onready var spring: SpringArm3D = $SpringArm3D
+@onready var camera: Camera3D = $SpringArm3D/Camera3D
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_target = get_node_or_null(target_path)
+	spring.spring_length = distance
+	var shape := SphereShape3D.new()
+	shape.radius = 0.28
+	spring.shape = shape
+	spring.margin = 0.12
+	if _target is CollisionObject3D:
+		spring.add_excluded_object((_target as CollisionObject3D).get_rid())
+	if _target:
+		global_position = _target.global_position + Vector3.UP * pivot_height
+	_apply_rotation()
+
+
+func set_target(t: Node3D) -> void:
+	_target = t
+	if t is CollisionObject3D:
+		spring.add_excluded_object((t as CollisionObject3D).get_rid())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled or _dev_override:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * mouse_sensitivity
+		pitch -= event.relative.y * mouse_sensitivity
+		pitch = clampf(pitch, deg_to_rad(pitch_min_deg), deg_to_rad(pitch_max_deg))
+
+
+func _process(delta: float) -> void:
+	if _dev_override:
+		_update_focus()
+		return
+	if input_enabled:
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		yaw -= look.x * stick_sensitivity * delta
+		pitch = clampf(pitch - look.y * stick_sensitivity * delta,
+				deg_to_rad(pitch_min_deg), deg_to_rad(pitch_max_deg))
+	if _target:
+		var t_pos := _target.global_position
+		if _target is Node3D and _target.is_physics_interpolated_and_enabled():
+			t_pos = _target.get_global_transform_interpolated().origin
+		var goal := t_pos + Vector3.UP * pivot_height
+		global_position = global_position.lerp(goal, 1.0 - exp(-follow_sharpness * delta))
+	_apply_rotation()
+	_update_focus()
+
+
+func _apply_rotation() -> void:
+	rotation = Vector3(pitch, yaw, 0.0)
+
+
+func _update_focus() -> void:
+	if attributes == null:
+		return
+	var d := spring.get_hit_length() if not _dev_override else _dev_focus
+	if d <= 0.0:
+		d = camera.global_position.distance_to(global_position)
+	attributes.dof_blur_far_distance = d + 3.0
+	attributes.dof_blur_near_distance = maxf(d * 0.35, 0.4)
+
+
+## Отладка: поставить камеру в точку и навести на цель.
+func dev_pose(cam_pos: Vector3, look_at_pos: Vector3, focus: float) -> void:
+	_dev_override = true
+	global_position = look_at_pos
+	var d := cam_pos - look_at_pos
+	yaw = atan2(d.x, d.z)
+	pitch = -asin(clampf(d.normalized().y, -1.0, 1.0))
+	rotation = Vector3(pitch, yaw, 0.0)
+	spring.spring_length = d.length()
+	_dev_focus = focus if focus > 0.0 else d.length()
+
+
+func dev_release() -> void:
+	_dev_override = false
+	spring.spring_length = distance
