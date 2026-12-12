@@ -1,0 +1,11 @@
+{"frames": 60, "shots": [
+  {"name": "b_front", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-2.6, 2.2, 54.8], "look": [-4, 1.55, 60], "focus": 5.4, "frames": 70},
+  {"name": "c_face", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-3.3, 2.15, 57.3], "look": [-4, 1.95, 60], "focus": 2.8, "frames": 40},
+  {"name": "d_back", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-1.8, 3.2, 65], "look": [-4, 1.6, 60], "focus": 5.6, "frames": 30},
+  {"name": "e_run", "hero": [-10, 0.1, 60], "hero_yaw": 90, "press": ["move_right"], "cam": [-6.5, 2.6, 67.5], "look": [-6.5, 2.2, 60], "focus": 7.5, "frames": 26},
+  {"name": "f_jump", "hero": [-10, 0.1, 60], "hero_yaw": 90, "press": ["move_right"], "jump_frame": 16, "cam": [-6.5, 2.6, 67.5], "look": [-6.5, 2.2, 60], "focus": 7.5, "frames": 30},
+  {"name": "g_carry_r100", "call": "dev_skip", "args": ["carry"], "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-1.9, 2.4, 54.6], "look": [-4, 1.9, 60], "focus": 5.8, "frames": 70},
+  {"name": "h_solder", "call": "dev_solder_on", "hero": [-4, 0.1, 60], "hero_yaw": 180, "cam": [-0.8, 2.2, 55.5], "look": [-4.4, 1.2, 59], "focus": 5.4, "frames": 60},
+  {"name": "i_game", "call": "dev_free_hands", "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 60},
+  {"name": "a_menu", "call": "dev_menu", "args": ["main"], "frames": 120}
+]}

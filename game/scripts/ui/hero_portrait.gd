@@ -12,7 +12,10 @@ void fragment() {
 	COLOR = vec4(c.rgb, c.a * (1.0 - smoothstep(1.0 - feather * 2.0, 1.0, r)));
 }"
 
+var full_body := false
+var _camera: Camera3D
 var vp: SubViewport
+var _rig := KrokhiRig.new()
 var model: Node3D
 var _n := {}
 var _rest := {}
@@ -30,25 +33,25 @@ var ring_glow := 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vp = SubViewport.new()
-	vp.size = Vector2i(RES, RES)
+	vp.size = Vector2i(540, 660) if full_body else Vector2i(RES, RES)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(vp)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.5, 0.78)
+	env.ambient_light_color = Color(0.94, 0.89, 1.0)
 	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
 	var key := DirectionalLight3D.new()
 	key.light_color = Color(1.0, 0.86, 0.72)
 	key.light_energy = 1.5
-	key.rotation = Vector3(deg_to_rad(-30), deg_to_rad(28), 0)
+	key.rotation = Vector3(deg_to_rad(-32), deg_to_rad(-28), 0)
 	vp.add_child(key)
 	var rim := DirectionalLight3D.new()
 	rim.light_color = Color(1.0, 0.5, 0.25)
@@ -60,9 +63,45 @@ func _ready() -> void:
 	rim2.light_energy = 1.4
 	rim2.rotation = Vector3(deg_to_rad(-10), deg_to_rad(-150), 0)
 	vp.add_child(rim2)
-	model = (load("res://assets/models/hero.glb") as PackedScene).instantiate()
-	vp.add_child(model)
-	MaterialLibrary.apply(model)
+	_camera = Camera3D.new()
+	vp.add_child(_camera)
+	if full_body:
+		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.size = 3.24
+		_camera.look_at_from_position(Vector3(1.25, 2.04, 6.0), Vector3(0, 1.41, 0))
+	else:
+		_camera.look_at_from_position(Vector3(0.62, 1.98, 3.55), Vector3(0.0, 1.9, 0.0))
+	_camera.current = true
+	_load_hero()
+	Game.hero_changed.connect(_load_hero)
+	var tex := TextureRect.new()
+	tex.texture = vp.get_texture()
+	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex.stretch_mode = TextureRect.STRETCH_SCALE
+	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not full_body:
+		var sm := ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = MASK
+		sm.shader = sh
+		tex.material = sm
+	add_child(tex)
+
+
+func _load_hero() -> void:
+	if model:
+		model.hide()
+		model.queue_free()
+	_n.clear()
+	_rest.clear()
+	_rig = KrokhiRig.new()
+	if _rig.attach(vp, true):
+		model = _rig.model
+	else:
+		model = (load("res://assets/models/hero.glb") as PackedScene).instantiate()
+		vp.add_child(model)
+		MaterialLibrary.apply(model)
 	for k in ["Head", "EyeL", "EyeR", "BrowL", "BrowR", "MouthSmile", "MouthLaugh", "MouthO", "IronHand", "Body"]:
 		var nd := model.find_child(k, true, false) as Node3D
 		if nd:
@@ -70,23 +109,7 @@ func _ready() -> void:
 			_rest[k] = nd.transform
 	if _n.has("IronHand"):
 		_n["IronHand"].visible = false
-	var cam := Camera3D.new()
-	cam.fov = 25.0
-	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.62, 1.98, 3.55), Vector3(0.0, 1.9, 0.0))
-	cam.current = true
-	var tex := TextureRect.new()
-	tex.texture = vp.get_texture()
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_SCALE
-	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sm := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = MASK
-	sm.shader = sh
-	tex.material = sm
-	add_child(tex)
+	_camera.fov = 30.5 if _rig.model else 25.0
 	_show_mouth("MouthSmile")
 
 
@@ -110,6 +133,8 @@ func _pose(k: String, rot: Vector3, off := Vector3.ZERO, scl := Vector3.ONE) -> 
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_t += delta
 	ring_glow = maxf(0.0, ring_glow - delta * 1.2)
 	queue_redraw()
@@ -133,6 +158,9 @@ func _process(delta: float) -> void:
 	# мимика
 	_expr_t -= delta
 	var e := _expr if _expr_t > 0.0 else "smile"
+	if _rig.model:
+		_rig.portrait_step(delta, _look, e, blink)
+		return
 	var m := "MouthSmile"
 	var brow := Vector2.ZERO
 	var squint := 0.0
@@ -162,6 +190,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if full_body:
+		return
 	# подложка-кружок и кольцо рисуются вокруг портрета (сам портрет — дочерний TextureRect)
 	var c := size * 0.5
 	var r := minf(size.x, size.y) * 0.5

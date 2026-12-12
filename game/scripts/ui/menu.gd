@@ -195,6 +195,14 @@ func _build_main() -> void:
 		if b is Button:
 			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	page_root.add_child(v)
+	var picker := HeroPicker.new()
+	picker.name = "HeroPicker"
+	page_root.add_child(picker)
+	picker.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	picker.offset_left = -810
+	picker.offset_right = -210
+	picker.offset_top = -406
+	picker.offset_bottom = 406
 	var foot := _label("NIS GameJam 2026 · Godot 4.8 · вся графика и звук сделаны в рамках джема", 18, Color(0.6, 0.64, 0.74, 0.8))
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.position = Vector2(120, -70)
@@ -207,6 +215,9 @@ func _build_main() -> void:
 
 
 func _on_play() -> void:
+	var picker: Node = pages["main"].get_node_or_null("HeroPicker")
+	if picker:
+		picker.queue_free()
 	hide_all()
 	play_pressed.emit()
 
@@ -348,7 +359,7 @@ func _build_controls() -> void:
 	var t := _label("КАК ИГРАТЬ", 40, C_AMBER, font_bold)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var story := _label("Ты — Искра, кроха-мастер размером с рисинку. Пульт от телевизора сломался,\nи чинить его нужно изнутри: паяльником, проводами и законом Ома.", 20, C_DIM)
+	var story := _label("Ты — кроха-мастер размером с рисинку. Пульт от телевизора сломался,\nи чинить его нужно изнутри: паяльником, проводами и законом Ома.", 20, C_DIM)
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(story)
 	var grid := GridContainer.new()

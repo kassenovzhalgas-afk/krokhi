@@ -1,0 +1,292 @@
+class_name KrokhiRig
+extends RefCounted
+## Общий драйвер персонажа в мире и в портрете. Разные экземпляры имеют
+## независимые часы, мимику и AnimationTree. Данные GLB разделяются.
+
+const PATH := "res://assets/models/krokhi/%s.glb"
+const CLIPS := ["Idle", "Run", "Jump", "Carry", "Solder"]
+const EMOTIONS := {"laugh": "Happy", "sad": "Sad", "angry": "Angry", "surprised": "Surprise"}
+
+var model: Node3D
+var skeleton: Skeleton3D
+var player: AnimationPlayer
+var face: MeshInstance3D
+var tree: AnimationTree
+var _clips := {}
+var _morph := {}
+var _weights := {}
+var _grip_l := -1
+var _grip_r := -1
+var _hips := -1
+var _head := -1
+var _chest := -1
+var _hold_delta := Quaternion.IDENTITY
+var _carry_lead := Vector3.ZERO
+var _prev_anchor := Vector3.INF
+var _head_delta := Quaternion.IDENTITY
+var _iron: Node3D
+var _pouch: Node3D
+var _run_length := 0.8
+var _jump_length := 1.0
+
+
+static func selection() -> String:
+	return Game.hero_id
+
+
+func _bone(key: String) -> int:
+	var index := skeleton.find_bone(key)
+	return index if index >= 0 else skeleton.find_bone(key.replace(".", "_"))
+
+
+func _invalid(reason: String) -> bool:
+	push_warning("КРОХИ · %s. Включена штатная модель." % reason)
+	model.free()
+	model = null
+	return false
+
+
+func attach(parent: Node, portrait := false) -> bool:
+	var choice := selection()
+	if choice == "Original":
+		return false
+	var path := PATH % choice
+	if not ResourceLoader.exists(path):
+		push_warning("КРОХИ · нет %s. Включена штатная модель." % path)
+		return false
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return false
+	model = packed.instantiate() as Node3D
+	skeleton = model as Skeleton3D
+	for node in model.find_children("*", "Skeleton3D", true, false):
+		skeleton = node
+		break
+	for node in model.find_children("*", "AnimationPlayer", true, false):
+		player = node
+		break
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		# В экстремальных позах руки и хвост выходят за исходный AABB.
+		mi.extra_cull_margin = 0.65
+		# Один ряд градиента занимает 8 текселей. Линейная фильтрация
+		# без mip-уровней не смешивает соседние строки палитры.
+		for surface in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(surface) as StandardMaterial3D
+			if mat:
+				mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+				mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+				mat.rim_enabled = true
+				mat.rim = 0.24
+				mat.rim_tint = 0.68
+		if mi.find_blend_shape_by_name("Blink") >= 0:
+			face = mi
+	if skeleton == null or player == null or face == null:
+		return _invalid("У %s отсутствует скелет, анимация или мимика" % choice)
+	_head = _bone("Head")
+	_chest = _bone("Chest")
+	_hips = _bone("Hips")
+	_grip_l = _bone("Grip.L")
+	_grip_r = _bone("Grip.R")
+	if _grip_l < 0 or _grip_r < 0:
+		_grip_l = _bone("Hand.L")
+		_grip_r = _bone("Hand.R")
+	if mini(mini(_grip_l, _grip_r), mini(_head, _hips)) < 0:
+		return _invalid("Отсутствуют опорные кости %s" % choice)
+	for key in EMOTIONS.values() + ["Blink"]:
+		var index := face.find_blend_shape_by_name(key)
+		if index < 0:
+			return _invalid("Не найдена форма %s" % key)
+		_morph[key] = index
+	for clip: String in CLIPS:
+		for name in player.get_animation_list():
+			if name == clip or name.ends_with("|" + clip) or name.ends_with("/" + clip):
+				_clips[clip] = name
+				break
+		if not _clips.has(clip):
+			return _invalid("У %s нет клипа %s" % [choice, clip])
+		var anim := player.get_animation(_clips[clip])
+		anim.loop_mode = Animation.LOOP_NONE if clip == "Jump" else Animation.LOOP_LINEAR
+	_run_length = player.get_animation(_clips.Run).length
+	_jump_length = player.get_animation(_clips.Jump).length
+	parent.add_child(model)
+	player.stop()
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	if portrait:
+		player.play(_clips.Idle)
+		player.advance(0.0)
+	else:
+		_setup_tree()
+	return true
+
+
+## Поверх бега и прыжка накладываем только руки из Carry. Таз, ноги и
+## вторичные движения остаются у базового клипа. Пайка имеет приоритет.
+func _setup_tree() -> void:
+	tree = AnimationTree.new()
+	tree.name = "KrokhiMotion"
+	player.get_parent().add_child(tree)
+	tree.anim_player = tree.get_path_to(player)
+	tree.root_node = tree.get_path_to(player.get_node(player.root_node))
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	var graph := AnimationNodeBlendTree.new()
+	var rows := {"Idle": 0, "Run": 1, "Jump": 2, "Carry": 3, "Solder": 4}
+	for key: String in rows:
+		var node := AnimationNodeAnimation.new()
+		node.animation = _clips[key]
+		graph.add_node(key, node, Vector2(-1920, 205 * rows[key]))
+	for key: String in ["Run", "Jump"]:
+		var seek := AnimationNodeTimeSeek.new()
+		graph.add_node(key + "Time", seek, Vector2(-1650, 205 * rows[key]))
+		graph.connect_node(key + "Time", 0, key)
+	var base := "Idle"
+	for key: String in ["Run", "Jump", "Carry", "Solder"]:
+		var layer := AnimationNodeBlend2.new()
+		if key == "Carry":
+			layer.filter_enabled = true
+			var root := player.get_node(player.root_node)
+			var path := str(root.get_path_to(skeleton))
+			for side in [".L", ".R"]:
+				var start := _bone("Clavicle" + side)
+				if start < 0:
+					start = _bone("UpperArm" + side)
+				if start >= 0:
+					_filter_arm(layer, path, start)
+		var name := "Mix" + key
+		graph.add_node(name, layer, Vector2(-1620 + rows[key] * 305, 160 * rows[key]))
+		graph.connect_node(name, 0, base)
+		graph.connect_node(name, 1, key + "Time" if key in ["Run", "Jump"] else key)
+		base = name
+	graph.connect_node("output", 0, base)
+	tree.tree_root = graph
+	tree.active = true
+	tree.advance(0.0)
+
+
+func _filter_arm(layer: AnimationNodeBlend2, path: String, i: int) -> void:
+	layer.set_filter_path(NodePath(path + ":" + skeleton.get_bone_name(i)), true)
+	for child in skeleton.get_bone_children(i):
+		_filter_arm(layer, path, child)
+
+
+func _remove_look() -> void:
+	# У клипа может отсутствовать ключ Head. Исключаем накопление поворота.
+	var q := skeleton.get_bone_pose_rotation(_head)
+	skeleton.set_bone_pose_rotation(_head, (q * _head_delta.inverse()).normalized())
+
+
+func _look(angles: Vector2) -> void:
+	var basis := skeleton.get_bone_global_rest(_head).basis.orthonormalized()
+	var turn := Basis.from_euler(Vector3(angles.y, angles.x, 0))
+	_head_delta = (basis.inverse() * turn * basis).get_rotation_quaternion()
+	var q := skeleton.get_bone_pose_rotation(_head)
+	skeleton.set_bone_pose_rotation(_head, (q * _head_delta).normalized())
+
+
+func portrait_step(delta: float, look: Vector2, expression: String, blink: float) -> void:
+	_remove_look()
+	player.advance(delta)
+	_look(look)
+	express(delta, expression, blink)
+
+
+func motion(delta: float, hero: Hero, phase: float, run: float, air: float, carry: float,
+		solder: float, squash: float, turn: float, look: Vector2) -> void:
+	_remove_look()
+	if _chest >= 0:
+		var q := skeleton.get_bone_pose_rotation(_chest)
+		skeleton.set_bone_pose_rotation(_chest, (_hold_delta.inverse() * q).normalized())
+		_hold_delta = Quaternion.IDENTITY
+	# Фаза шага связана со звуком ног, фаза прыжка следует скорости Hero.
+	var vy := hero.velocity.y
+	var launch := hero.carry_jump_velocity if hero.carried else hero.jump_velocity
+	var arc := 0.5 - 0.33 * clampf(vy / launch, 0.0, 1.0) + 0.32 * clampf(-vy / 14.0, 0.0, 1.0)
+	if hero.is_on_floor():
+		arc = 0.94
+	tree.set("parameters/RunTime/seek_request", _run_length * phase / TAU)
+	tree.set("parameters/JumpTime/seek_request", _jump_length * arc)
+	tree.set("parameters/MixRun/blend_amount", clampf(run * 1.48, 0.0, 1.0))
+	tree.set("parameters/MixJump/blend_amount", air)
+	tree.set("parameters/MixCarry/blend_amount", carry)
+	tree.set("parameters/MixSolder/blend_amount", solder)
+	tree.advance(delta)
+	if _chest >= 0 and carry > 0.001:
+		# Корпус слегка поворачивается на каждом шаге. Удерживаем кисти
+		# на одной глубине относительно горизонтального резистора.
+		var span := skeleton.get_bone_global_pose(_grip_l).origin - skeleton.get_bone_global_pose(_grip_r).origin
+		var yaw := clampf(atan2(span.z, span.x), -0.23, 0.23) * carry * (1.0 - solder)
+		var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(_chest))
+		var base := parent.basis.orthonormalized().get_rotation_quaternion()
+		_hold_delta = base.inverse() * Quaternion(Vector3.UP, yaw) * base
+		var q := skeleton.get_bone_pose_rotation(_chest)
+		skeleton.set_bone_pose_rotation(_chest, (_hold_delta * q).normalized())
+	_look(look * (1.0 - carry * 0.6) * (1.0 - solder))
+	# Масштабируем только визуальную модель вокруг точки опоры на земле.
+	model.scale = Vector3(1.0 - squash * 0.1, 1.0 + squash * 0.21, 1.0 - squash * 0.1)
+	model.rotation.z = turn * 0.45
+	# Episode1 интерполирует положение детали с коэффициентом 0.6.
+	# Компенсируем задержку на равномерном ходу, исключая телепорты.
+	_carry_lead = Vector3.ZERO
+	if carry > 0.01:
+		var center := _anchor()
+		if _prev_anchor.is_finite() and center.distance_to(_prev_anchor) < 0.34:
+			_carry_lead = (center - _prev_anchor) * (0.4 / 0.6)
+		_prev_anchor = center
+	else:
+		_prev_anchor = Vector3.INF
+	_place_tools()
+
+
+func express(delta: float, kind: String, openness: float) -> void:
+	var goal: String = EMOTIONS.get(kind, "")
+	var k := 1.0 - exp(-15.0 * delta)
+	for key in EMOTIONS.values():
+		_weights[key] = lerpf(_weights.get(key, 0.0), 1.0 if key == goal else 0.0, k)
+	# В Happy веки закрыты. При моргании гасим другие формы лица.
+	var blink := clampf(1.0 - openness, 0.0, 1.0) * (1.0 - float(_weights.Happy))
+	for key in EMOTIONS.values():
+		face.set_blend_shape_value(_morph[key], _weights[key] * (1.0 - blink))
+	face.set_blend_shape_value(_morph.Blink, blink)
+
+
+func _point(i: int) -> Vector3:
+	return skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
+
+
+func hands_point() -> Vector3:
+	return (_point(_grip_l) + _point(_grip_r)) * 0.5
+
+
+func carry_point() -> Vector3:
+	return _anchor() + _carry_lead
+
+
+func _anchor() -> Vector3:
+	# Центр цилиндра R1 смещён от поверхностей ладоней на радиус детали.
+	var visual := model.get_parent() as Node3D
+	var local := visual.to_local(hands_point())
+	return visual.to_global(Vector3(0.0, local.y + 0.27, maxf(1.62, local.z + 1.105)))
+
+
+## Используем паяльник и чехол из art/build_imp.py вместе с материалом
+## iron_tip. Смещения соответствуют геометрии в исходном hero.glb.
+func equip(iron: Node3D, pouch: Node3D, tip: Node3D) -> void:
+	_iron = iron
+	_pouch = pouch
+	if iron:
+		iron.reparent(model, false)
+		if tip:
+			if tip.get_parent() != iron:
+				tip.reparent(iron, false)
+			tip.position = Vector3(-0.371, 0.397, 0.630)
+	if pouch:
+		pouch.reparent(model, false)
+	_place_tools()
+
+
+func _place_tools() -> void:
+	if _pouch:
+		var hip_delta := skeleton.get_bone_global_pose(_hips) * skeleton.get_bone_global_rest(_hips).affine_inverse()
+		_pouch.global_transform = skeleton.global_transform * hip_delta
+	if _iron:
+		var aim := Basis(Vector3.RIGHT, 0.38) * Basis(Vector3.UP, 0.22)
+		_iron.transform = Transform3D(aim, model.to_local(_point(_grip_r)) - aim * Vector3(-0.393, 0.554, 0.182))

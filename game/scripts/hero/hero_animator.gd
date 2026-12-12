@@ -1,6 +1,6 @@
 class_name HeroAnimator
 extends Node
-## Процедурная анимация Крохи-бесёнка (модель из жёстких частей на шарнирах, art/build_imp.py).
+## Анимация Крохи через KrokhiRig. Штатные шарниры используются при --hero=Original.
 ## Обычные, «честные» движения: шаг с коленями и локтями, корпус пружинит, ноги не проваливаются
 ## (простая IK по закону косинусов), руки всегда снаружи корпуса и не пересекаются,
 ## груз несут перед собой двумя руками. Плюс дыхание, моргание, взгляд, мимика, хвост.
@@ -8,6 +8,7 @@ extends Node
 
 @onready var hero: Hero = get_parent()
 
+var _rig := KrokhiRig.new()
 var model: Node3D
 var body: Node3D
 var head: Node3D
@@ -70,6 +71,34 @@ var _squint := 0.0
 func _ready() -> void:
 	model = hero.get_node("Visual/Model")
 	MaterialLibrary.apply(model)
+	iron_hand = _n("IronHand")
+	iron_holster = _n("IronHolster")
+	iron_tip = _n("IronTip")
+	if not _load_hero():
+		_bind_original()
+		_set_model_layers()
+	_setup_lights()
+	Game.hero_changed.connect(_load_hero)
+
+
+## Сохраняем физическое тело, камеру и точки взаимодействия при смене героя.
+func _load_hero() -> bool:
+	var next := KrokhiRig.new()
+	if not next.attach(model.get_parent()):
+		return false
+	next.equip(iron_hand, iron_holster, iron_tip)
+	model.hide()
+	model.name = "RetiredModel"
+	model.queue_free()
+	_rig = next
+	model = next.model
+	model.name = "Model"
+	_set_model_layers()
+	model.reset_physics_interpolation()
+	return true
+
+
+func _bind_original() -> void:
 	body = _n("Body")
 	head = _n("Head")
 	eye_l = _n("EyeL")
@@ -91,17 +120,20 @@ func _ready() -> void:
 	shin_l = _n("ShinL")
 	shin_r = _n("ShinR")
 	tail = _n("Tail")
-	iron_hand = _n("IronHand")
-	iron_holster = _n("IronHolster")
-	iron_tip = _n("IronTip")
 	carry_anchor = _n("CarryAnchor")
 	for n in [body, head, eye_l, eye_r, brow_l, brow_r, arm_l, arm_r, fore_l, fore_r, hand_l, hand_r,
 			leg_l, leg_r, shin_l, shin_r, tail]:
 		if n:
 			_rest[n] = n.transform
+
+
+func _set_model_layers() -> void:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		(mi as MeshInstance3D).layers = 1 | 2
+
+
+func _setup_lights() -> void:
 	# «свет персонажа», как в Hades/Ratchet: мягкий тёплый свет со стороны камеры,
 	# только на героя (слой 2) — герой читается с любой стороны, даже против света
 	_fill = DirectionalLight3D.new()
@@ -128,6 +160,8 @@ func _n(n: String) -> Node3D:
 
 ## Центр переносимого груза (резистор держим перед собой двумя руками).
 func carry_point() -> Vector3:
+	if _rig.model:
+		return _rig.carry_point()
 	if carry_anchor:
 		return carry_anchor.global_position
 	return hero.global_position + Vector3.UP * hero.carry_anchor_height
@@ -135,6 +169,8 @@ func carry_point() -> Vector3:
 
 ## Точка между ладонями (туда кладём конец провода).
 func hands_point() -> Vector3:
+	if _rig.model:
+		return _rig.hands_point()
 	if hand_l and hand_r:
 		var vis := hero.get_node("Visual") as Node3D
 		return (hand_l.global_position + hand_r.global_position) * 0.5 + vis.global_basis.z * 0.12 + Vector3.DOWN * 0.08
@@ -186,9 +222,12 @@ func _physics_process(delta: float) -> void:
 	_turn = lerpf(_turn, clampf(-dyaw * 0.02, -0.16, 0.16) * _run, k_mid)
 	_update_blink(delta)
 	_update_look(delta)
+	if _rig.model:
+		_rig.motion(delta, hero, _phase, _run, _air, _carry, _solder, _squash, _turn, _look)
 	_update_face(delta)
 	_update_iron(delta)
-	_pose()
+	if not _rig.model:
+		_pose()
 
 
 func _process(_delta: float) -> void:
@@ -215,7 +254,7 @@ func _update_blink(delta: float) -> void:
 
 
 func _update_look(delta: float) -> void:
-	if look_point is Vector3 and head:
+	if look_point is Vector3 and (head or _rig.model):
 		var vis := hero.get_node("Visual") as Node3D
 		var d: Vector3 = vis.to_local(look_point) - HEAD_C
 		_look_goal = Vector2(clampf(atan2(d.x, d.z), -0.6, 0.6),
@@ -242,6 +281,9 @@ func _update_face(delta: float) -> void:
 	if _expr_t <= 0.0:
 		e = "effort" if _carry > 0.5 else ("focus" if _solder > 0.5 else "smile")
 	# брови: (подъём, «злость» — внутренние концы вниз)
+	if _rig.model:
+		_rig.express(delta, e, _blink)
+		return
 	var brow_goal := Vector3.ZERO
 	var squint := 0.0
 	var m := "MouthSmile"
