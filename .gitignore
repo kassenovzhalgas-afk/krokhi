@@ -34,3 +34,6 @@ __pycache__/
 
 # Референсы юзера (чужие картинки — не публиковать)
 /refs/
+
+# Сборка героев из art/krokhi (Blender)
+/art/krokhi/build/

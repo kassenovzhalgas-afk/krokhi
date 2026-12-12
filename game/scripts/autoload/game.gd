@@ -3,6 +3,11 @@ extends Node
 ## клавиши привязаны по физическому положению), качество графики, пауза.
 
 signal quality_changed(level: int)
+signal hero_changed
+
+const HERO_NAMES := {"Iskra": "Искра", "Stella": "Стелла", "Volt": "Вольт"}
+const DEFAULT_HERO := "Iskra"
+var hero_id := DEFAULT_HERO
 
 enum Quality { LOW, MEDIUM, HIGH, ULTRA }
 
@@ -18,6 +23,7 @@ var settings := {
 	"ambience": 0.8,
 	"fullscreen": true,
 	"mouse": 1.0,
+	"hero": DEFAULT_HERO,
 }
 
 
@@ -25,6 +31,29 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
 	load_settings()
+	hero_id = str(settings["hero"])
+	if not HERO_NAMES.has(hero_id):
+		hero_id = DEFAULT_HERO
+	# Аргумент для съёмки и тестов действует только до конца сеанса.
+	for option in OS.get_cmdline_user_args():
+		if option.begins_with("--hero="):
+			var value := option.trim_prefix("--hero=")
+			for id: String in HERO_NAMES.keys() + ["Original"]:
+				if id.nocasecmp_to(value) == 0:
+					hero_id = id
+
+
+func hero_name() -> String:
+	return HERO_NAMES.get(hero_id, HERO_NAMES[DEFAULT_HERO])
+
+
+func select_hero(id: String) -> void:
+	if not HERO_NAMES.has(id) or hero_id == id:
+		return
+	hero_id = id
+	settings["hero"] = id
+	save_settings()
+	hero_changed.emit()
 
 
 func set_quality(level: int) -> void:

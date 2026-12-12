@@ -194,7 +194,9 @@ func _build_player() -> void:
 	badge.position = Vector2(84, 88)
 	badge.size = Vector2(34, 34)
 	card.add_child(badge)
-	var name_l := UiKit.label("ИСКРА", 30, UiKit.CREAM, UiKit.font(820, 2))
+	var name_l := UiKit.label(Game.hero_name().to_upper(), 30, UiKit.CREAM, UiKit.font(820, 2))
+	name_l.name = "HeroName"
+	Game.hero_changed.connect(func(): name_l.text = Game.hero_name().to_upper())
 	name_l.position = Vector2(136, 6)
 	name_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	name_l.add_theme_constant_override("shadow_offset_y", 2)
@@ -516,7 +518,7 @@ func _build_dialog() -> void:
 ## Поставить реплики в очередь. Возвращает сигнал окончания всего блока.
 func say(lines: Array, who := "ДЕД ОМ · по рации") -> Signal:
 	for l in lines:
-		_queue.append([who, str(l)])
+		_queue.append([who, str(l).replace("{hero}", Game.hero_name())])
 	if not dialog_active:
 		_next_line()
 	return dialog_finished
