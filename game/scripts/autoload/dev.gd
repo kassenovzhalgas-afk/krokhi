@@ -60,7 +60,8 @@ func _run_shots() -> void:
 		var jump_frame := int(shot.get("jump_frame", -1))
 		var hero := main.get_node_or_null("Hero") as Node3D
 		var mouse: Array = shot.get("mouse", [])   # [dx, dy] за кадр — как настоящая мышь
-		if mouse.size() == 2:
+		var wheel: Array = shot.get("wheel", [])   # [щелчков за кадр (+ ближе, − дальше), сколько кадров]
+		if mouse.size() == 2 or wheel.size() == 2:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		for i in frames:
 			if i == jump_frame:
@@ -78,6 +79,16 @@ func _run_shots() -> void:
 				ev.position = get_viewport().get_visible_rect().size * 0.5
 				ev.global_position = ev.position
 				Input.parse_input_event(ev)
+			if wheel.size() == 2 and i < int(wheel[1]):
+				var wb := InputEventMouseButton.new()
+				wb.button_index = MOUSE_BUTTON_WHEEL_UP if float(wheel[0]) > 0.0 else MOUSE_BUTTON_WHEEL_DOWN
+				wb.factor = absf(float(wheel[0]))
+				wb.position = get_viewport().get_visible_rect().size * 0.5
+				wb.pressed = true
+				Input.parse_input_event(wb)
+				var wr := wb.duplicate() as InputEventMouseButton
+				wr.pressed = false
+				Input.parse_input_event(wr)
 			await get_tree().process_frame
 		for a in press:
 			Input.action_release(a)
@@ -89,5 +100,5 @@ func _run_shots() -> void:
 		print("Dev: кадр ", path)
 		var rig_n = main.get("rig")
 		if rig_n:
-			print("Dev: камера yaw=%.2f pitch=%.2f" % [rig_n.yaw, rig_n.pitch])
+			print("Dev: камера yaw=%.2f pitch=%.2f dist=%.2f hit=%.2f" % [rig_n.yaw, rig_n.pitch, rig_n.distance, rig_n.spring.get_hit_length()])
 	get_tree().quit()

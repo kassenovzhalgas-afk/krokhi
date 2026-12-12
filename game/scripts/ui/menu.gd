@@ -356,7 +356,7 @@ func _build_controls() -> void:
 	grid.add_theme_constant_override("h_separation", 34)
 	grid.add_theme_constant_override("v_separation", 8)
 	var rows := [
-		["W A S D", "ходить"], ["Мышь", "крутить камеру"], ["Пробел", "прыжок"],
+		["W A S D", "ходить"], ["Мышь", "крутить камеру"], ["Колёсико", "приблизить / отдалить камеру"], ["Пробел", "прыжок"],
 		["E", "взять · припаять · выпаять"], ["Q", "бросить то, что несёшь"], ["Tab", "тетрадь с законом Ома"],
 		["H", "подсказка"], ["Enter / клик", "следующая реплика"], ["Esc", "пауза"],
 	]
@@ -367,7 +367,7 @@ func _build_controls() -> void:
 		grid.add_child(k)
 		grid.add_child(_label(r[1], 24))
 	v.add_child(grid)
-	var pad := _label("Геймпад тоже работает: стик — ходить, A — прыжок, X — действие, B — бросить.", 18, C_DIM)
+	var pad := _label("Геймпад тоже работает: стик — ходить, A — прыжок, X — действие, B — бросить, крестовина вверх/вниз — камера.", 18, C_DIM)
 	pad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(pad)
 	var back := _button("Назад", func(): show_page(_back_page))

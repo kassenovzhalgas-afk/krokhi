@@ -333,24 +333,37 @@ class KeyHints extends Control:
 		for row in rows:
 			var x := 0.0
 			for k in row[0]:
+				if k == "~wheel":
+					_draw_mouse(Vector2(x, y))
+					x += 29.0
+					continue
 				var w := UiKit.key_width(k, 14)
 				UiKit.draw_key(self, Rect2(Vector2(x, y), Vector2(w, 32)), k, 14)
 				x += w + 5.0
 			draw_string(f, Vector2(x + 8.0, y + 22.0), row[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(UiKit.CREAM, 0.85))
 			y += 42.0
 
+	func _draw_mouse(p: Vector2) -> void:
+		## Значок мыши с подсвеченным колёсиком — как в подсказках больших игр.
+		var b := Rect2(p + Vector2(1, 0), Vector2(22, 32))
+		UiKit.round_rect(self, Rect2(b.position + Vector2(0, 3), b.size - Vector2(0, 3)), 11, UiKit.KEY_SIDE)
+		UiKit.round_rect(self, Rect2(b.position, b.size - Vector2(0, 3)), 11, UiKit.KEY_TOP)
+		draw_line(b.position + Vector2(3, 14), b.position + Vector2(19, 14), Color(UiKit.KEY_SIDE, 0.7), 1.2)
+		draw_line(b.position + Vector2(11, 2), b.position + Vector2(11, 14), Color(UiKit.KEY_SIDE, 0.7), 1.2)
+		UiKit.round_rect(self, Rect2(b.position + Vector2(8.5, 4), Vector2(5, 9)), 3, UiKit.AMBER)
+
 
 func _build_hints() -> void:
 	hints = KeyHints.new()
 	hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(36, -30), Vector2(360, 166))
+	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(36, -30), Vector2(360, 208))
 	hints.modulate.a = 0.9
 	_refresh_hints()
 	game_ui.add_child(hints)
 
 
 func _refresh_hints() -> void:
-	var rows := [[["W", "A", "S", "D"], "идти"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"]]
+	var rows := [[["W", "A", "S", "D"], "идти"], [["~wheel"], "колёсико — приблизить"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"]]
 	rows.append([["TAB"], "тетрадь"] if notebook_unlocked else [["ESC"], "пауза"])
 	hints.rows = rows
 	hints.queue_redraw()

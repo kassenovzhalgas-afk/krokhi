@@ -94,6 +94,8 @@ func _setup_input() -> void:
 	_joy_button("pause", JOY_BUTTON_START)
 	_joy_button("hint", JOY_BUTTON_Y)
 	_joy_button("notebook", JOY_BUTTON_BACK)
+	_joy_button("zoom_in", JOY_BUTTON_DPAD_UP)
+	_joy_button("zoom_out", JOY_BUTTON_DPAD_DOWN)
 	_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_joy_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_joy_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)

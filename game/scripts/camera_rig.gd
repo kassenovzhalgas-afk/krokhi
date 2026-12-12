@@ -12,6 +12,8 @@ extends Node3D
 @export var pitch_min_deg := -62.0
 @export var pitch_max_deg := 28.0
 @export var follow_sharpness := 14.0
+@export var zoom_min := 3.0     # колёсико: ближе всего
+@export var zoom_max := 16.0    # и дальше всего
 
 var yaw := 0.0         # камера сзади (+Z), смотрит вдоль −Z — в сторону телевизора
 var pitch := -0.22
@@ -21,6 +23,7 @@ var attributes: CameraAttributesPractical
 var _target: Node3D
 var _dev_override := false
 var _dev_focus := -1.0
+var _zoom_target := -1.0
 
 @onready var spring: SpringArm3D = $SpringArm3D
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
@@ -30,6 +33,7 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_target = get_node_or_null(target_path)
 	spring.spring_length = distance
+	_zoom_target = distance
 	var shape := SphereShape3D.new()
 	shape.radius = 0.28
 	spring.shape = shape
@@ -60,6 +64,13 @@ func _input(event: InputEvent) -> void:
 		yaw -= d.x * mouse_sensitivity
 		pitch -= d.y * mouse_sensitivity
 		pitch = clampf(pitch, deg_to_rad(pitch_min_deg), deg_to_rad(pitch_max_deg))
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		# колёсико: вверх — ближе, вниз — дальше (каждый щелчок ~14 %)
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			var steps := mb.factor if mb.factor > 0.0 else 1.0
+			var k := 0.86 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.86
+			_zoom_target = clampf(_zoom_target * pow(k, steps), zoom_min, zoom_max)
 
 
 func _process(delta: float) -> void:
@@ -71,11 +82,19 @@ func _process(delta: float) -> void:
 		yaw -= look.x * stick_sensitivity * delta
 		pitch = clampf(pitch - look.y * stick_sensitivity * delta,
 				deg_to_rad(pitch_min_deg), deg_to_rad(pitch_max_deg))
+		var zoom := Input.get_axis("zoom_in", "zoom_out")   # крестовина геймпада
+		if zoom != 0.0:
+			_zoom_target = clampf(_zoom_target * exp(zoom * 1.5 * delta), zoom_min, zoom_max)
+	# камера плавно доезжает до выбранного расстояния (в стену её всё равно не пустит пружина)
+	distance = lerpf(distance, _zoom_target, 1.0 - exp(-12.0 * delta))
+	spring.spring_length = distance
 	if _target:
 		var t_pos := _target.global_position
 		if _target is Node3D and _target.is_physics_interpolated_and_enabled():
 			t_pos = _target.get_global_transform_interpolated().origin
-		var goal := t_pos + Vector3.UP * pivot_height
+		# вблизи поднимаем точку взгляда — камера смотрит поверх головы, а не в затылок
+		var lift := 0.8 * clampf((5.5 - distance) / 2.5, 0.0, 1.0)
+		var goal := t_pos + Vector3.UP * (pivot_height + lift)
 		global_position = global_position.lerp(goal, 1.0 - exp(-follow_sharpness * delta))
 	_apply_rotation()
 	_update_focus()
