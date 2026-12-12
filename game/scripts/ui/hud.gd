@@ -568,7 +568,7 @@ func _update_game_ui(delta: float) -> void:
 		return
 	var st: String = episode.stage
 	var goal := 1.0
-	if st in ["menu", "intro"] or end_screen.visible:
+	if st in ["menu", "intro", "done"] or end_screen.visible:
 		goal = 0.0
 	elif episode.busy:
 		goal = 0.45

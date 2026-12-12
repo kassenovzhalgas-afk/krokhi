@@ -1,0 +1,7 @@
+{"frames": 50, "shots": [
+  {"name": "f0", "frames": 30},
+  {"name": "f4_success", "call": "dev_skip", "args": ["success"], "frames": 330},
+  {"name": "f5_tv", "frames": 200},
+  {"name": "f6_tv_on", "frames": 150},
+  {"name": "f7_end", "frames": 700}
+]}

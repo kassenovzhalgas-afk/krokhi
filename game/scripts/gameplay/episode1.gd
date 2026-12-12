@@ -741,7 +741,14 @@ func _success(I: float, formula: String) -> void:
 		_led(0.0)
 	pulse.call()
 	await get_tree().create_timer(1.6).timeout
-	# вид из-за пульта на телевизор: сигнал летит через комнату
+	# вид из-за пульта на телевизор: сигнал летит через комнату.
+	# Телевизор в ~3 м (3000 мм) — дымка цеха его бы съела, поэтому на этот кадр туман убираем.
+	var env: Environment = main.world_env.environment
+	var fog0 := env.fog_density
+	var vfog0 := env.volumetric_fog_density
+	var ftw := create_tween()
+	ftw.tween_property(env, "fog_density", 0.00006, 1.2)
+	ftw.parallel().tween_property(env, "volumetric_fog_density", 0.0, 1.2)
 	var cam_tv := Vector3(40, 46, -110)
 	rig.cutscene(cam_tv, p_tv, 1.4, cam_tv.distance_to(p_tv))
 	for i in 5:
@@ -756,6 +763,9 @@ func _success(I: float, formula: String) -> void:
 	await hud.say(LINES["finale"])
 	pulsing = false
 	_set_power(0.0)
+	var btw := create_tween()
+	btw.tween_property(env, "fog_density", fog0, 1.4)
+	btw.parallel().tween_property(env, "volumetric_fog_density", vfog0, 1.4)
 	await rig.cutscene(hero.global_position + Vector3(4.0, 3.2, 7.5), hero.global_position + Vector3(0, 1.6, 0), 1.6)
 	hero.velocity.y = hero.jump_velocity
 	hero.jumped.emit()
