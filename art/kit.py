@@ -523,6 +523,13 @@ def join(objs, name):
     mats = []
     for o in objs:
         me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+        # ровно одна UV-карта с общим именем: иначе при слиянии UV разных деталей
+        # расходятся по слоям «UVMap» / «UVMap.001» и палитра у части деталей ломается
+        while len(me.uv_layers) > 1:
+            me.uv_layers.remove(me.uv_layers[-1])
+        if len(me.uv_layers) == 0:
+            me.uv_layers.new(name="UVMap")
+        me.uv_layers[0].name = "UVMap"
         me.transform(o.matrix_world)
         # переназначить индексы материалов в общий список
         remap = []

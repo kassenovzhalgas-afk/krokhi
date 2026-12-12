@@ -131,6 +131,18 @@ static func _make(key: String) -> Material:
 			pg.rim = 0.2
 			pg.rim_tint = 0.55
 			return pg
+		"pg_hero":
+			# та же палитра, но у героя сильнее каёмка и мягче блик — силуэт читается на любом фоне
+			var ph := StandardMaterial3D.new()
+			ph.albedo_texture = _tex("res://assets/textures/palette.png")
+			ph.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			ph.roughness = 0.5
+			ph.metallic_specular = 0.4
+			ph.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+			ph.rim_enabled = true
+			ph.rim = 0.45
+			ph.rim_tint = 0.4
+			return ph
 		"pcb_mask":
 			var s := ShaderMaterial.new()
 			s.shader = load("res://shaders/pcb_mask.gdshader")
@@ -446,6 +458,17 @@ static func _hero(key: String) -> Material:
 			pu.clearcoat_enabled = true
 			pu.clearcoat = 1.0
 			return pu
+		"hero_eye":
+			var ey := _std(Color(0.11, 0.045, 0.03), 0.12)
+			ey.clearcoat_enabled = true
+			ey.clearcoat = 1.0
+			ey.clearcoat_roughness = 0.03
+			return ey
+		"hero_tongue":
+			var tg := _std(Color(0.95, 0.42, 0.46), 0.35)
+			tg.subsurf_scatter_enabled = true
+			tg.subsurf_scatter_strength = 0.4
+			return tg
 		"hero_eye_hl":
 			var hl := _std(Color.WHITE, 0.1)
 			hl.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

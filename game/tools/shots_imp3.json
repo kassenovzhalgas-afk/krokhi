@@ -1,0 +1,7 @@
+{"frames": 60, "shots": [
+  {"name": "st0", "call": "dev_hud", "args": [false], "frames": 5},
+  {"name": "k1_backlit", "hero": [-4, 0.1, 60], "hero_yaw": 200, "cam": [-5.6, 2.1, 55.4], "look": [-4, 1.5, 60], "focus": 4.9, "frames": 60},
+  {"name": "k2_jump_fixed", "hero": [-10, 0.1, 60], "hero_yaw": 90, "press": ["move_right"], "jump_frame": 20, "cam": [-6.5, 2.6, 67.5], "look": [-6.5, 2.2, 60], "focus": 7.5, "frames": 30},
+  {"name": "k3_jump_fall", "hero": [-10, 0.1, 60], "hero_yaw": 90, "press": ["move_right"], "jump_frame": 20, "cam": [-4.5, 2.6, 67.5], "look": [-4.5, 2.2, 60], "focus": 7.5, "frames": 44},
+  {"name": "k4_game", "hero": [-4, 0.1, 66], "hero_yaw": 180, "frames": 50}
+]}

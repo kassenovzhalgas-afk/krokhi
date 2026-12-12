@@ -4,7 +4,10 @@ extends Node
 ##   Godot_console.exe --path game --resolution 1600x900 -- --shots=res://tools/shots.json --out=C:/путь
 ##
 ## Файл съёмки: {"shots":[{"name":"a","cam":[x,y,z],"look":[x,y,z],
-##   "hero":[x,y,z], "hero_yaw":deg, "focus":dist, "frames":n, "call":"метод"}]}
+##   "hero":[x,y,z], "hero_yaw":deg, "focus":dist, "frames":n, "call":"метод",
+##   "press":["move_forward"], "jump_frame":n, "cam_rel":[x,y,z], "look_rel":[x,y,z]}]}
+## press — зажать действия на время кадра; jump_frame — нажать прыжок на n-м кадре;
+## cam_rel/look_rel — камера едет за героем с этим смещением (для бега и прыжков).
 
 var args := {}
 var beacons := false   ## маркеры целей в режиме съёмки (по умолчанию выключены — чистые кадры)
@@ -51,8 +54,24 @@ func _run_shots() -> void:
 		elif main.has_method("dev_camera_release"):
 			main.dev_camera_release()
 		var frames := int(shot.get("frames", data.get("frames", 90)))
+		var press: Array = shot.get("press", [])
+		for a in press:
+			Input.action_press(a)
+		var jump_frame := int(shot.get("jump_frame", -1))
+		var hero := main.get_node_or_null("Hero") as Node3D
 		for i in frames:
+			if i == jump_frame:
+				Input.action_press("jump")
+			elif i == jump_frame + 14:
+				Input.action_release("jump")
+			if shot.has("cam_rel") and hero:
+				var hp := hero.get_global_transform_interpolated().origin
+				main.dev_camera(hp + _v3(shot["cam_rel"]), hp + _v3(shot.get("look_rel", [0, 1.4, 0])), float(shot.get("focus", -1.0)))
 			await get_tree().process_frame
+		for a in press:
+			Input.action_release(a)
+		if jump_frame >= 0:
+			Input.action_release("jump")
 		var img := get_viewport().get_texture().get_image()
 		var path: String = out_dir.path_join(str(shot["name"]) + ".png")
 		img.save_png(path)

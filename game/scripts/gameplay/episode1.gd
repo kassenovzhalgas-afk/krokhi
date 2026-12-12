@@ -321,14 +321,14 @@ func _find_action() -> Dictionary:
 func _carry_xf() -> Transform3D:
 	var vis := hero.get_node("Visual") as Node3D
 	var b := vis.global_basis.orthonormalized()
-	# резистор лежит поперёк плеч, выводами вверх
-	return Transform3D(b * Basis(Vector3.RIGHT, PI), anim.carry_point() + Vector3.UP * 2.75)
+	# резистор держим перед собой двумя руками, выводами вверх
+	return Transform3D(b * Basis(Vector3.RIGHT, PI), anim.carry_point() + Vector3.UP * 1.6)
 
 
 func _update_carried() -> void:
 	if carried == "wire":
 		var vis := hero.get_node("Visual") as Node3D
-		wire.end_target = anim.carry_point() + Vector3.UP * 0.45 + vis.global_basis.z * 0.2
+		wire.end_target = anim.hands_point()
 	elif carried != "" and carried_node:
 		carried_node.global_transform = carried_node.global_transform.interpolate_with(_carry_xf(), 0.6)
 
