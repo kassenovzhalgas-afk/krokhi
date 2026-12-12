@@ -29,7 +29,8 @@ func _setup_input() -> void:
 	_keys("jump", [KEY_SPACE])
 	_keys("interact", [KEY_E])
 	_keys("drop", [KEY_Q])
-	_keys("advance", [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE])
+	_keys("advance", [KEY_ENTER, KEY_KP_ENTER])
+	_keys("notebook", [KEY_TAB])
 	_keys("pause", [KEY_ESCAPE])
 	_keys("hint", [KEY_H])
 
@@ -39,6 +40,7 @@ func _setup_input() -> void:
 	_joy_button("drop", JOY_BUTTON_B)
 	_joy_button("pause", JOY_BUTTON_START)
 	_joy_button("hint", JOY_BUTTON_Y)
+	_joy_button("notebook", JOY_BUTTON_BACK)
 	_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_joy_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_joy_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)

@@ -1,0 +1,18 @@
+{
+  "frames": 80,
+  "shots": [
+    {"name": "g1_start", "hero": [-4, 0.1, 60], "hero_yaw": 180},
+    {"name": "g2_wire", "hero": [-11.0, 0.1, 61.0], "hero_yaw": 220, "frames": 60},
+    {"name": "d1_dialog", "call": "dev_say", "frames": 150},
+    {"name": "d2_notebook", "call": "dev_notebook", "frames": 50},
+    {"name": "g3_carry", "call": "dev_notebook", "args": [false], "frames": 5},
+    {"name": "g3b_carry", "call": "dev_skip", "args": ["carry"], "hero": [3, 0.1, 50], "hero_yaw": 200, "cam": [9, 7, 40], "look": [3, 2.5, 50], "frames": 70},
+    {"name": "g4_r1", "hero": [2, 0.1, -36], "hero_yaw": 180, "cam": [12, 9, -32], "look": [-3, 1, -50], "focus": 22, "frames": 40},
+    {"name": "g5a_success", "call": "dev_skip", "args": ["installed"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 45},
+    {"name": "g5b_led", "frames": 150},
+    {"name": "g5c_tv", "frames": 200},
+    {"name": "g5d_tv2", "frames": 250},
+    {"name": "g5e_end", "frames": 900},
+    {"name": "g5f_end", "frames": 900}
+  ]
+}

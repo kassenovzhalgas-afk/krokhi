@@ -1,0 +1,12 @@
+{
+  "frames": 60,
+  "shots": [
+    {"name": "w0_start", "call": "dev_info", "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 90},
+    {"name": "w1_prompt", "hero": [-12.0, 0.1, 55.5], "hero_yaw": 200, "frames": 40},
+    {"name": "w2_carry", "call": "dev_ep", "args": ["_take_wire"], "hero": [-10.5, 0.1, 60.0], "hero_yaw": 20, "frames": 70},
+    {"name": "w3_atpad", "hero": [-6.5, 0.1, 66.5], "hero_yaw": 0, "frames": 60},
+    {"name": "w4_solder", "call": "dev_ep", "args": ["_solder_wire"], "frames": 50},
+    {"name": "w5_done", "frames": 120},
+    {"name": "w6_flow", "frames": 120}
+  ]
+}

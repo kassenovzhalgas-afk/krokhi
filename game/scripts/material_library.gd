@@ -129,7 +129,7 @@ static func _make(key: String) -> Material:
 			s.set_shader_parameter("is_trace", true)
 			s.set_shader_parameter("mask_color", Color(0.11, 0.42, 0.17))
 			s.set_shader_parameter("weave_color", Color(0.13, 0.46, 0.19))
-			s.set_shader_parameter("roughness_base", 0.26)
+			s.set_shader_parameter("roughness_base", 0.32)
 			s.set_shader_parameter("dust_amount", 0.12)
 			return s
 		"pcb_edge":

@@ -364,8 +364,8 @@ solder_objs.append(lathe("bat_n_blob", [(0.0, 0.07), (1.5, 0.07), (1.3, 0.35), (
 red_stub = P.wire_tube("WireRedStub", [g2b(A_X, TAB_Y, 76.75), g2b(A_X, TAB_Y + 1.1, 76.2), g2b(A_X, TAB_Y + 1.3, 75.6)],
                        m, "pvc_red", r=0.65, strip=0.0)
 layout["wire_red_start"] = [A_X, TAB_Y + 1.3, 75.6]
-layout["wire_red_free_end"] = [-13.5, 0.65, 63.5]
-layout["wire_red_length"] = 24.0
+layout["wire_red_free_end"] = [-13.5, 0.65, 52.0]
+layout["wire_red_length"] = 30.0
 layout["wire_radius"] = 0.65
 
 # ============================================================ ДЕКОР
@@ -400,7 +400,7 @@ decor.append(tube("hair", hp, 0.06, [m["hair"]], sides=6, caps='round'))
 # ============================================================ ЯЩИЧЕК С ЗАПЧАСТЯМИ
 use_collection("Tray")
 TRAY = (13.0, 52.0)
-tw, tl, th = 10.0, 15.0, 3.6
+tw, tl, th = 13.0, 15.0, 3.2
 tray_objs = []
 tray_objs.append(box("tray_floor", (tw, tl, 0.45), g2b(TRAY[0], 0.225, TRAY[1]), [m["plastic_clear"]], bevel=0.12))
 for sx in (-1, 1):

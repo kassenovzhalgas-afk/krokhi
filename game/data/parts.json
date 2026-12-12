@@ -1,0 +1,8 @@
+{
+ "resistor_body_radius": 1.2,
+ "resistor_body_h": 1.6,
+ "resistor_length": 6.3,
+ "pitch": 10.16,
+ "power_key_radius": 3.0,
+ "power_key_height": 1.45
+}

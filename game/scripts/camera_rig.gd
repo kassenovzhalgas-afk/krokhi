@@ -83,6 +83,8 @@ func _update_focus() -> void:
 	if attributes == null:
 		return
 	var d := spring.get_hit_length() if not _dev_override else _dev_focus
+	if _cut_active:
+		d = _cut_focus
 	if d <= 0.0:
 		d = camera.global_position.distance_to(global_position)
 	attributes.dof_blur_far_distance = d + 3.0
@@ -106,3 +108,91 @@ func dev_release() -> void:
 	_dev_override = false
 	spring.spring_length = distance
 	spring.collision_mask = 1
+
+
+# --- Катсцены: отдельная камера плавно перелетает между точками ----------
+
+var cut_cam: Camera3D
+var _cut_active := false
+var _cut_focus := -1.0
+var _cut_tween: Tween
+var _shake_t := 0.0
+var _shake_amp := 0.0
+
+
+func _ensure_cut_cam() -> void:
+	if cut_cam:
+		return
+	cut_cam = Camera3D.new()
+	cut_cam.name = "CutCam"
+	cut_cam.top_level = true
+	cut_cam.fov = camera.fov
+	cut_cam.near = camera.near
+	cut_cam.far = camera.far
+	add_child(cut_cam)
+
+
+## Перелёт камеры в точку cam_pos с прицелом на look_pos за time секунд.
+func cutscene(cam_pos: Vector3, look_pos: Vector3, time := 1.2, focus := -1.0) -> Signal:
+	_ensure_cut_cam()
+	if not _cut_active:
+		cut_cam.global_transform = camera.global_transform
+		cut_cam.attributes = attributes
+		cut_cam.make_current()
+		_cut_active = true
+	_cut_focus = focus if focus > 0.0 else cam_pos.distance_to(look_pos)
+	var to := Transform3D(Basis.looking_at(look_pos - cam_pos, Vector3.UP), cam_pos)
+	var from := cut_cam.global_transform
+	if _cut_tween:
+		_cut_tween.kill()
+	_cut_tween = create_tween()
+	if time <= 0.0:
+		cut_cam.global_transform = to
+		_cut_tween.tween_interval(0.0)
+	else:
+		_cut_tween.tween_method(func(t: float):
+			cut_cam.global_transform = from.interpolate_with(to, t), 0.0, 1.0, time)\
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return _cut_tween.finished
+
+
+## Вернуться к камере за героем (плавно догоняя её текущее положение).
+func cutscene_release(time := 0.8) -> Signal:
+	_ensure_cut_cam()
+	if _cut_tween:
+		_cut_tween.kill()
+	_cut_tween = create_tween()
+	if not _cut_active:
+		_cut_tween.tween_interval(0.0)
+		return _cut_tween.finished
+	var from := cut_cam.global_transform
+	if time > 0.0:
+		_cut_tween.tween_method(func(t: float):
+			cut_cam.global_transform = from.interpolate_with(camera.global_transform, t), 0.0, 1.0, time)\
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_cut_tween.tween_callback(func():
+		camera.make_current()
+		_cut_active = false)
+	return _cut_tween.finished
+
+
+func is_cutscene() -> bool:
+	return _cut_active
+
+
+## Тряска камеры (взрыв светодиода).
+func shake(amp: float, time: float) -> void:
+	_shake_amp = amp
+	_shake_t = time
+
+
+func _physics_process(delta: float) -> void:
+	if _shake_t > 0.0:
+		_shake_t -= delta
+		var k := _shake_amp * clampf(_shake_t * 2.0, 0.0, 1.0)
+		var cam := cut_cam if _cut_active else camera
+		cam.h_offset = randf_range(-k, k)
+		cam.v_offset = randf_range(-k, k)
+		if _shake_t <= 0.0:
+			cam.h_offset = 0.0
+			cam.v_offset = 0.0

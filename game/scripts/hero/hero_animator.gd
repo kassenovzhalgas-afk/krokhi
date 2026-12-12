@@ -98,7 +98,8 @@ func _make_headlamp() -> void:
 	headlamp = SpotLight3D.new()
 	headlamp.name = "Headlamp"
 	headlamp.light_color = Color(1.0, 0.9, 0.74)
-	headlamp.light_energy = 6.0
+	headlamp.light_energy = 4.0
+	headlamp.light_specular = 0.3
 	headlamp.light_indirect_energy = 0.6
 	headlamp.light_volumetric_fog_energy = 2.0
 	headlamp.light_size = 0.04

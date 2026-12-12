@@ -6,6 +6,8 @@ extends Node3D
 @onready var rig: CameraRig = $CameraRig
 
 var world_env: WorldEnvironment
+var hud: Hud
+var episode: Episode1
 
 
 func _ready() -> void:
@@ -21,6 +23,13 @@ func _ready() -> void:
 	if level.has_method("spawn_point"):
 		var sp: Transform3D = level.spawn_point()
 		hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
+	hud = Hud.new()
+	hud.name = "Hud"
+	add_child(hud)
+	episode = Episode1.new()
+	episode.name = "Episode"
+	add_child(episode)
+	episode.setup(self)
 	if not Dev.is_shooting():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -67,3 +76,28 @@ func dev_free_hands() -> void:
 func dev_pcb(param: String, value: float) -> void:
 	var m := MaterialLibrary.get_material("pcb_mask") as ShaderMaterial
 	m.set_shader_parameter(param, value)
+
+
+func dev_skip(to: String) -> void:
+	episode.dev_skip(to)
+
+
+func dev_say() -> void:
+	hud.say(Episode1.LINES["intro"])
+
+
+func dev_notebook(on := true) -> void:
+	hud.skip_all()
+	hud.notebook_unlocked = true
+	hud.show_notebook(on)
+
+
+func dev_info() -> void:
+	var w := episode.wire
+	print("WIRE anchor=", w.anchor, " end=", w.end_point(), " len=", w.length)
+	for i in range(0, w.segments + 1, 5):
+		print("  p", i, " = ", w.p[i])
+
+
+func dev_ep(method: String, args := []) -> void:
+	episode.callv(method, args)

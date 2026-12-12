@@ -1,0 +1,15 @@
+{
+  "frames": 80,
+  "shots": [
+    {"name": "p0_start", "hero": [-4, 0.1, 60], "hero_yaw": 180, "frames": 90},
+    {"name": "p1_prompt", "hero": [-11.5, 0.1, 55.0], "hero_yaw": 210, "frames": 50},
+    {"name": "b1", "call": "dev_skip", "args": ["burn"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 60},
+    {"name": "b2", "frames": 50},
+    {"name": "b3", "frames": 25},
+    {"name": "b4", "frames": 240},
+    {"name": "b5", "frames": 700},
+    {"name": "m1", "call": "dev_skip", "args": ["dim"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 110},
+    {"name": "m2", "frames": 200},
+    {"name": "m3", "frames": 500}
+  ]
+}
