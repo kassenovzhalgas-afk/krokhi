@@ -42,6 +42,11 @@ var ride_pose := ""
 ## За рулём машинки: горизонтальную скорость задаёт машинка, гравитация и столкновения остаются.
 var driving := false
 var drive_velocity := Vector3.ZERO
+## Ховерборд: просьба о прыжке (скорость вверх, сработает с пола), своя гравитация (0 — обычная)
+## и наклон крохи вперёд на скорости и турбо (0…1) — его читает поза «board».
+var drive_jump := 0.0
+var drive_gravity := 0.0
+var board_lean := 0.0
 
 var _coyote := 0.0
 var _buffer := 0.0
@@ -148,8 +153,13 @@ func _physics_process(delta: float) -> void:
 func _drive(delta: float) -> void:
 	velocity.x = drive_velocity.x
 	velocity.z = drive_velocity.z
-	if not is_on_floor():
-		velocity.y = maxf(velocity.y - gravity_down * delta, -60.0)
+	if drive_jump > 0.0 and is_on_floor():
+		velocity.y = drive_jump
+		jumped.emit()
+	elif not is_on_floor():
+		var g := drive_gravity if drive_gravity > 0.0 else gravity_down
+		velocity.y = maxf(velocity.y - g * delta, -60.0)
+	drive_jump = 0.0
 	var vy_before := velocity.y
 	move_and_slide()
 	var now_floor := is_on_floor()

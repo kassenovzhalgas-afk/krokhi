@@ -1,0 +1,10 @@
+{"frames": 30, "shots": [
+ {"name": "ht_0", "call": "dev_fresh", "frames": 2},
+ {"name": "ht_1", "call": "dev_room", "frames": 150},
+ {"name": "ht_2", "call": "dev_key", "args": ["Enter"], "frames": 60},
+ {"name": "ht_3", "call": "dev_key", "args": ["Enter"], "frames": 160},
+ {"name": "ht_4", "call": "dev_key", "args": ["F"], "frames": 20},
+ {"name": "ht_5", "frames": 90},
+ {"name": "ht_6", "frames": 50, "press": ["move_back"]},
+ {"name": "ht_7", "frames": 30}
+]}

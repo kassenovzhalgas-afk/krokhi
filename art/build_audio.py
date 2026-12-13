@@ -825,4 +825,55 @@ write("pc_boot", pc_boot(), peak=0.7)
 write("car_engine", car_engine(), loop=True, peak=0.45)
 for i, n in enumerate([72, 74, 76, 77, 79, 81, 83, 84]):
     write("xylo_%d" % i, reverb(marimba(midi(n + 12), 1.2, 1.0), wet=0.25, decay=1.2), peak=0.7)
+
+
+# ---------------------------------------------------------------- ховерборд (13.12)
+
+def hover_hum():
+    """Гул магнитной подушки: низкий тон с биением, тонкий «электрический» свист,
+    воздух. Длина 2 с, все частоты кратны 0,5 Гц — петля бесшовная (БПФ-фильтр тоже круговой)."""
+    d = 2.0
+    t = T(d)
+    y = (np.sin(2 * np.pi * 55 * t) * 0.5 + np.sin(2 * np.pi * 110.5 * t) * 0.35
+         + np.sin(2 * np.pi * 165 * t) * 0.18 + np.sin(2 * np.pi * 220.5 * t) * 0.1)
+    y += np.sign(np.sin(2 * np.pi * 55 * t)) * 0.06
+    whine = (np.sin(2 * np.pi * 880 * t) + np.sin(2 * np.pi * 1320.5 * t) * 0.5) * (0.6 + 0.4 * np.sin(2 * np.pi * 6 * t)) * 0.06
+    air = filt(noise(d), lo=280, hi=2400) * (0.8 + 0.2 * np.sin(2 * np.pi * 1.5 * t)) * 0.22
+    return filt(y, lo=35, hi=4000) + whine + air
+
+
+def hover_on():
+    x = silence(1.3)
+    place(x, shimmer(0.5, 260, 2200, 1.2) * 0.9, 0.0)
+    b, tb = sweep(110, 46, 0.45)
+    place(x, b * expdec(tb, 0.14) * att(tb, 0.004) * 1.1, 0.42)
+    place(x, crackles(0.3, 700, lo=1800, hi=9000, seed=11) * 0.7, 0.4)
+    for i, n in enumerate([79, 84, 88]):
+        place(x, mbox(midi(n), 0.9, 0.5), 0.44 + i * 0.05)
+    return reverb(fade(x, 0.005, 0.05), wet=0.28, decay=1.2)
+
+
+def hover_off():
+    x = silence(0.9)
+    place(x, shimmer(0.4, 1800, 240, 0.6)[::-1][::-1] * 0.7, 0.0)
+    place(x, whoosh(0.35, 2600, 500) * 0.8, 0.02)
+    b, tb = sweep(80, 40, 0.3)
+    place(x, b * expdec(tb, 0.08) * 0.8, 0.25)
+    return reverb(fade(x, 0.005, 0.05), wet=0.25, decay=1.0)
+
+
+def hover_boost():
+    x = silence(1.0)
+    place(x, whoosh(0.55, 300, 5200) * 1.1, 0.0)
+    s, t = sweep(90, 420, 0.45)
+    saw = filt(np.sign(s) * 0.5 + s * 0.5, lo=60, hi=2500) * att(t, 0.02) * expdec(t, 0.3) * 0.6
+    place(x, saw, 0.0)
+    place(x, filt(noise(0.5), lo=120, hi=900) * expdec(T(0.5), 0.15) * 0.7, 0.0)
+    return reverb(fade(x, 0.003, 0.08), wet=0.22, decay=0.9)
+
+
+write("hover_hum", hover_hum(), loop=True, peak=0.5)
+write("hover_on", hover_on(), peak=0.8)
+write("hover_off", hover_off(), peak=0.7)
+write("hover_boost", hover_boost(), peak=0.75)
 print("готово")

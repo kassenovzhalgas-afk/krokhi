@@ -330,6 +330,9 @@ func _fit_leg(foot: int, height: float, tilt: Basis) -> void:
 func ride(kind: String, k: float, t: float) -> void:
 	if k <= 0.001 or kind == "" or kind == "fly":
 		return
+	if kind == "board":
+		_board(k, t)
+		return
 	for side in [".L", ".R"]:
 		var s := 1.0 if side == ".L" else -1.0
 		match kind:
@@ -352,6 +355,66 @@ func ride(kind: String, k: float, t: float) -> void:
 				var wv := sin(t * 9.0 + s * 1.3) * 0.25
 				_aim(_bone("UpperArm" + side), Vector3(0.7 * s, 1.0, 0.1), k)
 				_aim(_bone("Forearm" + side), Vector3((0.3 + wv) * s, 1.0, 0.15), k)
+
+
+## Наклон на ховерборде (0 — стоит, 1 — турбо, низкая стойка). Ставит HeroAnimator.
+var board_lean := 0.0
+
+
+## Стойка на ховерборде: левая нога впереди, правая сзади, колени согнуты,
+## руки в стороны для равновесия; на турбо — ниже и руки назад. Ступни стоят
+## на деке: модель опускается на глубину приседа, ноги решаются IK до деки.
+func _board(k: float, t: float) -> void:
+	if _feet.size() != 2:
+		return
+	var lean := board_lean
+	var scale := skeleton.global_basis.get_scale().y
+	if scale < 1e-5:
+		return
+	var drop := (0.17 + 0.13 * lean) * k          # см: насколько присели
+	var sway := sin(t * 2.2) * 0.012
+	model.position.y = -drop + sway * k
+	for i in 2:
+		var foot := _feet[i]
+		var s := 1.0 if i == 0 else -1.0           # 0 — левая (+X скелета), 1 — правая
+		var rest := skeleton.get_bone_global_rest(foot).origin
+		var goal := rest + Vector3(0.05 * s, drop - sway * k, (0.3 if i == 0 else -0.3) - 0.04 * lean) / scale
+		var now := skeleton.get_bone_global_pose(foot).origin
+		_leg_to(foot, now.lerp(goal, k), 1.0)
+	# корпус чуть вперёд, на турбо — сильнее
+	# у Chest первый ребёнок — ключица, поэтому наклоняем Spine (его ребёнок — Chest)
+	_aim(_bone("Spine"), Vector3(0.0, 1.0, 0.1 + 0.42 * lean), k)
+	var wob := sin(t * 2.7) * 0.08
+	for side in [".L", ".R"]:
+		var s := 1.0 if side == ".L" else -1.0
+		var arm := Vector3(0.95 * s, -0.5 + wob * s, 0.28).lerp(Vector3(0.45 * s, -0.75, -0.7), lean)
+		var fore := Vector3(0.6 * s, -0.25, 0.75).lerp(Vector3(0.25 * s, -0.55, -0.8), lean)
+		_aim(_bone("UpperArm" + side), arm, k)
+		_aim(_bone("Forearm" + side), fore, k)
+
+
+## Двухзвенная нога: щиколотка в точку target (пространство скелета), колено — вперёд.
+func _leg_to(foot: int, target: Vector3, k: float) -> void:
+	var shin := skeleton.get_bone_parent(foot)
+	var thigh := skeleton.get_bone_parent(shin)
+	if shin < 0 or thigh < 0:
+		return
+	var hip := skeleton.get_bone_global_pose(thigh).origin
+	var knee := skeleton.get_bone_global_pose(shin).origin
+	var ankle := skeleton.get_bone_global_pose(foot)
+	var a := hip.distance_to(knee)
+	var b := knee.distance_to(ankle.origin)
+	var to := target - hip
+	var d := clampf(to.length(), absf(a - b) + 0.001, a + b - 0.001)
+	var axis := to.normalized()
+	var along := (a * a - b * b + d * d) / (2.0 * d)
+	var bend := Vector3.BACK.slide(axis).normalized() * sqrt(maxf(0.0, a * a - along * along))
+	var foot_basis := ankle.basis.orthonormalized()
+	_aim(thigh, axis * along + bend, k)
+	_aim(shin, axis * (d - along) - bend, k)
+	# стопа сохраняет мировой поворот клипа (подошва параллельна деке)
+	var parent := skeleton.get_bone_global_pose(shin).basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(foot, (parent.inverse() * foot_basis).get_rotation_quaternion())
 
 
 ## Повернуть кость так, чтобы она смотрела на свою дочернюю кость в направлении dir

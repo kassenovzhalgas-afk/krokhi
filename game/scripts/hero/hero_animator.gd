@@ -264,6 +264,7 @@ func _physics_process(delta: float) -> void:
 	_update_look(delta)
 	if _rig.model:
 		_rig.motion(delta, hero, _jump_arc, _run, _air, _carry, _solder, _squash, _turn, _look, boost)
+		_rig.board_lean = lerpf(_rig.board_lean, hero.board_lean, k_mid)
 		_rig.ride(_ride_kind, _ride_k * _ride_k * (3.0 - 2.0 * _ride_k), _t)
 	_update_face(delta)
 	_update_iron(delta)

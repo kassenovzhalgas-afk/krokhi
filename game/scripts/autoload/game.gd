@@ -155,6 +155,8 @@ func _setup_input() -> void:
 	_keys("pause", [KEY_ESCAPE])
 	_keys("hint", [KEY_H])
 	_keys("map", [KEY_M])
+	_keys("board", [KEY_F])
+	_keys("boost", [KEY_SHIFT])
 
 	# У UI-действий в стандартной раскладке Godot могут быть только клавиши.
 	_joy_button("ui_accept", JOY_BUTTON_A)
@@ -167,6 +169,8 @@ func _setup_input() -> void:
 	_joy_button("hint", JOY_BUTTON_Y)
 	_joy_button("notebook", JOY_BUTTON_BACK)
 	_joy_button("map", JOY_BUTTON_RIGHT_SHOULDER)
+	_joy_button("board", JOY_BUTTON_LEFT_SHOULDER)
+	_joy_axis("boost", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_joy_button("zoom_in", JOY_BUTTON_DPAD_UP)
 	_joy_button("zoom_out", JOY_BUTTON_DPAD_DOWN)
 	_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)

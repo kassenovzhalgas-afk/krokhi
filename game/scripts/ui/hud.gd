@@ -70,6 +70,7 @@ var notebook_unlocked := false:
 		if hints:
 			_refresh_hints()
 var dialog_active := false
+var riding := false              ## кроха на ховерборде — другие подсказки клавиш
 
 # ссылки на игру (bind из main.gd)
 var hero: Node3D
@@ -429,9 +430,10 @@ func set_task(text: String) -> void:
 
 class KeyHints extends Control:
 	const ACT := {"W": "move_forward", "A": "move_left", "S": "move_back", "D": "move_right",
-		"ПРОБЕЛ": "jump", "E": "interact", "Q": "drop", "TAB": "notebook", "ESC": "pause", "H": "hint", "M": "map"}
+		"ПРОБЕЛ": "jump", "E": "interact", "Q": "drop", "TAB": "notebook", "ESC": "pause", "H": "hint", "M": "map",
+		"F": "board", "SHIFT": "boost"}
 	const PAD := {"W": "L", "ПРОБЕЛ": "A", "E": "X", "Q": "B", "TAB": "BACK", "ESC": "START",
-		"H": "Y", "M": "RB", "~wheel": "↑ ↓"}
+		"H": "Y", "M": "RB", "~wheel": "↑ ↓", "F": "LB", "SHIFT": "RT"}
 	var rows: Array = []
 	var pad := false
 	var _press := {}
@@ -493,6 +495,11 @@ class KeyHints extends Control:
 		UiKit.round_rect(self, Rect2(p + Vector2(9, 4), Vector2(6, 10)), 3, UiKit.hero_tint())
 
 
+func set_riding(on: bool) -> void:
+	riding = on
+	_refresh_hints()
+
+
 func _build_hints() -> void:
 	hints = KeyHints.new()
 	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(36, -36), Vector2(360, 306))
@@ -501,10 +508,25 @@ func _build_hints() -> void:
 
 
 func _refresh_hints() -> void:
-	var rows := [[["W"] if _pad else ["W", "A", "S", "D"], "Движение"],
-		[["ПРОБЕЛ"], "Прыжок", "Ещё раз в воздухе"], [["E"], "Действие"], [["~wheel"], "Масштаб"]]
-	rows.append([["M"], "Карта"] if mode == "room" else [["H"], "Подсказка"])
-	rows.append([["TAB"], "Тетрадь"] if mode == "episode" and notebook_unlocked else [["ESC"], "Пауза"])
+	var move: Array = ["W"] if _pad else ["W", "A", "S", "D"]
+	var rows: Array
+	if mode == "room" and riding:
+		# на ховерборде: лететь, прыжок, турбо, сойти
+		rows = [[move, "Лететь"], [["ПРОБЕЛ"], "Прыжок"], [["SHIFT"], "Турбо"],
+			[["F"], "Сойти с доски"], [["E"], "Действие"], [["M"], "Карта"]]
+	else:
+		rows = [[move, "Движение"], [["ПРОБЕЛ"], "Прыжок", "Ещё раз в воздухе"], [["E"], "Действие"]]
+		if mode == "room":
+			rows.append([["F"], "Ховерборд"])
+		rows.append([["~wheel"], "Масштаб"])
+		rows.append([["M"], "Карта"] if mode == "room" else [["H"], "Подсказка"])
+		rows.append([["TAB"], "Тетрадь"] if mode == "episode" and notebook_unlocked else [["ESC"], "Пауза"])
+	# высота рамки по числу строк (строка с пояснением выше), низ прижат к углу
+	var h := 26.0
+	for r in rows:
+		h += 60.0 if r.size() > 2 else 44.0
+	hints.custom_minimum_size.y = h
+	hints.offset_top = hints.offset_bottom - h
 	hints.rows = rows
 	hints.pad = _pad
 	hints.queue_redraw()

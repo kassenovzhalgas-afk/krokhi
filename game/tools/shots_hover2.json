@@ -1,0 +1,10 @@
+{"frames": 30, "shots": [
+ {"name": "hb_0", "call": "dev_room", "frames": 30},
+ {"name": "hb_1", "call": "dev_board", "args": ["on"], "frames": 90, "cam_rel": [3.0, 1.0, 3.4], "look_rel": [0, 0.9, 0]},
+ {"name": "hb_2", "frames": 20, "cam_rel": [0.4, 0.55, 4.6], "look_rel": [0, 0.8, 0]},
+ {"name": "hb_3", "call": "dev_hero", "args": ["Volt"], "frames": 40, "cam_rel": [3.0, 1.0, 3.4], "look_rel": [0, 0.9, 0]},
+ {"name": "hb_4", "call": "dev_hero", "args": ["Stella"], "frames": 40, "cam_rel": [-3.2, 1.1, 3.0], "look_rel": [0, 0.9, 0]},
+ {"name": "hb_5", "call": "dev_hero", "args": ["Iskra"], "frames": 50, "press": ["move_forward", "move_right"], "cam_rel": [0, 6.0, 7.0], "look_rel": [0, 0.5, 0]},
+ {"name": "hb_6", "frames": 35, "press": ["move_forward", "move_right", "boost"], "cam_rel": [0, 7.0, 8.0], "look_rel": [0, 0.5, 0]},
+ {"name": "hb_7", "frames": 60}
+]}

@@ -365,6 +365,24 @@ func dev_ride(kind: String, arg := "") -> void:
 	world.attractions.dev_ride(kind, arg)
 
 
+## Прогресс с нуля только в памяти (сохранение игрока не трогаем) — для кадров обучения.
+func dev_fresh() -> void:
+	Progress.reset(false)
+	for id in TaskDefs.ids():
+		playroom.set_fixed(id, false)
+
+
+## Ховерборд для съёмки: "on" — встать, "off" — сойти, "pose" — сразу на доске без анимации появления.
+func dev_board(cmd := "on") -> void:
+	match cmd:
+		"on":
+			world.hover.mount()
+		"off":
+			world.hover.dismount()
+		"fast_off":
+			world.hover.dismount(true)
+
+
 func dev_camera_release() -> void:
 	rig.dev_release()
 

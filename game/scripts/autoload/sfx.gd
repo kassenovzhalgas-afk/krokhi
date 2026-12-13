@@ -11,7 +11,7 @@ const NAMES := [
 	"villain_laugh", "zap", "unlock", "beep", "key_click", "train_whistle", "toy_motor", "chime_up",
 	"xylo_0", "xylo_1", "xylo_2", "xylo_3", "xylo_4", "xylo_5", "xylo_6", "xylo_7",
 	"train_chug", "zip_whirr", "drum_boing", "wood_tap", "car_horn", "ball_kick", "hydraulic", "pc_boot",
-	"car_engine",
+	"car_engine", "hover_hum", "hover_on", "hover_off", "hover_boost",
 ]
 
 var streams := {}
@@ -32,7 +32,7 @@ func _ready() -> void:
 		var s: AudioStream = load(DIR + n + ".wav")
 		if s:
 			streams[n] = s
-	for n in ["music_lullaby", "cartoon", "ambience_room", "train_chug", "zip_whirr", "hydraulic", "car_engine", "toy_motor", "villain_drone"]:
+	for n in ["music_lullaby", "cartoon", "ambience_room", "train_chug", "zip_whirr", "hydraulic", "car_engine", "toy_motor", "villain_drone", "hover_hum"]:
 		_loop(streams.get(n))
 	for i in 14:
 		_pool.append(_player("SFX"))

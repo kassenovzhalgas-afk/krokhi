@@ -1,0 +1,9 @@
+{"frames": 30, "shots": [
+ {"name": "hz_0", "call": "dev_room", "frames": 30},
+ {"name": "hz_1", "call": "dev_board", "args": ["on"], "frames": 14, "cam_rel": [3.0, 1.4, 3.4], "look_rel": [0, 0.7, 0]},
+ {"name": "hz_2", "frames": 60, "cam_rel": [3.0, 1.4, 3.4], "look_rel": [0, 0.9, 0]},
+ {"name": "hz_3", "frames": 70, "press": ["move_forward", "boost"]},
+ {"name": "hz_4", "frames": 30},
+ {"name": "hz_5", "call": "dev_board", "args": ["off"], "frames": 8, "cam_rel": [3.0, 1.6, 3.4], "look_rel": [0, 0.8, 0]},
+ {"name": "hz_6", "frames": 40}
+]}

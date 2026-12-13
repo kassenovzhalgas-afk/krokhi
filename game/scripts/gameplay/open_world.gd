@@ -12,7 +12,12 @@ const NEAR := 12.0              ## см: подсказка «E» появляе
 const LINES := {
 	"tut_start": [
 		"{hero}, приём! Это Дед Ом. Глюк переломал всю технику в детской.",
-		"Начнём с пульта — он лежит прямо у нашего лагеря. Видишь метку? Иди к ней.",
+		"Детская огромная — пешком не набегаешься. Я собрал тебе ховерборд из старой платы и батарейки!",
+		"Нажми [b]F[/b] — доска прилетит прямо под ноги.",
+	],
+	"tut_board": [
+		"Летит! Две медные катушки держат доску над полом — магнитная подушка, чистая физика.",
+		"[b]W A S D[/b] — лететь, [b]ПРОБЕЛ[/b] — прыжок, [b]SHIFT[/b] — турбо, [b]F[/b] — сойти. Лети к пульту — он у лагеря, видишь метку?",
 	],
 	"tut_near": ["Вот он, пульт. Сначала сними крышку — нажми [b]E[/b]."],
 	"tut_lid": ["Плата видна! Залезай внутрь — посмотрим, что там натворил Глюк."],
@@ -39,6 +44,7 @@ var markers: WorldMarkers
 var map: WorldMap
 var stars: StarsPanel
 var attractions: Attractions
+var hover: Hoverboard
 
 var active := false
 var busy := false
@@ -50,6 +56,7 @@ var _task_text := ""
 var _locked_cd := 0.0
 var _menu := false
 var _lid_tweens := {}
+var _board_hint := false
 
 
 func setup(m: Node) -> void:
@@ -79,6 +86,11 @@ func setup(m: Node) -> void:
 	attractions.name = "Attractions"
 	room.add_child(attractions)
 	attractions.setup(self)
+	hover = Hoverboard.new()
+	hover.name = "Hoverboard"
+	room.add_child(hover)
+	hover.setup(self)
+	hover.mounted.connect(_on_board_mounted)
 	_tag_hero()
 	Game.hero_changed.connect(func(): _tag_hero.call_deferred())
 	for id in TaskDefs.ids():
@@ -142,6 +154,11 @@ func start() -> void:
 		_tutorial_begin()
 	else:
 		_update_task(true)
+		if not _board_hint:
+			_board_hint = true
+			get_tree().create_timer(1.2, false).timeout.connect(func():
+				if active and not hover.active:
+					hud.show_toast("Ховерборд — быстрее по детской", 3.5, "F"))
 
 
 ## Снимок комнаты сверху для мини-карты и карты на M.
@@ -150,11 +167,23 @@ func refresh_snapshot() -> void:
 
 
 func _tutorial_begin() -> void:
-	tutorial = "go_remote"
+	tutorial = "board"
 	Progress.tracked = "remote"
-	hud.set_task("Подойди к пульту — он у лагеря")
+	hud.set_task("Вызови ховерборд — клавиша F")
 	await get_tree().create_timer(0.6, false).timeout
 	await hud.say(_lines("tut_start"))
+	if tutorial == "board" and not hover.active:
+		hud.show_toast("Ховерборд — нажми", 4.0, "F")
+
+
+## Первый раз на доске в обучении: Дед Ом объясняет управление и ведёт к пульту.
+func _on_board_mounted() -> void:
+	if tutorial != "board":
+		return
+	tutorial = "go_remote"
+	hud.set_task("Подлети к пульту — он у лагеря")
+	hud.skip_all()
+	hud.say(_lines("tut_board"))
 
 
 func _lines(key: String, need := "") -> Array:
@@ -238,11 +267,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		hud.show_prompt(act["key"], act["text"], act.get("pos"))
 	if Input.is_action_just_pressed("interact") and not act.is_empty() and act.get("fn") is Callable:
+		# с ховерборда сначала спрыгиваем, потом действие (крышка, вход, аттракцион)
+		if hover.active:
+			hover.dismount(true)
 		(act["fn"] as Callable).call()
 	elif Input.is_action_just_pressed("map"):
 		open_map()
-	# обучение: дошёл до пульта
-	if tutorial == "go_remote" and _flat(hero.global_position, room.v(dev_mark("remote")["stand"])) < NEAR + 6.0:
+	# обучение: дошёл до пульта (можно и пешком, не вызывая доску)
+	if tutorial in ["board", "go_remote"] and _flat(hero.global_position, room.v(dev_mark("remote")["stand"])) < NEAR + 6.0:
 		tutorial = "open_lid"
 		hud.set_task("Сними крышку пульта")
 		hud.say(_lines("tut_near"))
@@ -573,6 +605,8 @@ func _on_map_closed() -> void:
 func teleport_to(id: String) -> void:
 	if busy or not active or (id != "camp" and not Progress.is_done(id)):
 		return
+	if hover.active:
+		hover.dismount(true)
 	busy = true
 	hud.hide_prompt()
 	var dest: Vector3
