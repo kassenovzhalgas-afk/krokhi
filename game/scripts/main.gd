@@ -18,10 +18,17 @@ var area := "room"
 var world: OpenWorld
 var mode := "menu"              ## menu — главное меню, room — детская, device — внутри устройства
 var device_id := ""
-var _device_t0 := 0.0
+var _repair_seconds := 0.0
 var dev_level: DeviceLevel        ## отсек внутри устройства (кроме пульта)
 var repair: DeviceRepair
 var _zoom_before := -1.0          ## дальность камеры до входа в отсек
+
+
+# Неактивный уровень вынут из дерева в set_area(). При перезапуске он тоже принадлежит сцене.
+func _exit_tree() -> void:
+	for n in [level, playroom, dev_level]:
+		if is_instance_valid(n) and not n.get_parent() and not n.is_queued_for_deletion():
+			n.free()
 
 
 func _ready() -> void:
@@ -87,7 +94,14 @@ var _perf_checks := 0
 
 
 func _process(delta: float) -> void:
-	if Dev.is_shooting() or _perf_checks >= 2 or menu.is_open() or mode == "menu" or episode.stage == "intro":
+	# Время попытки идёт от передачи управления до решения. Пауза останавливает _process.
+	if mode == "device":
+		if device_id == "remote":
+			if episode.active and episode.stage not in ["intro", "menu", "done"]:
+				_repair_seconds += delta
+		elif repair and repair.active and not repair.intro and repair.step < repair.steps.size():
+			_repair_seconds += delta
+	if Dev.is_shooting() or _perf_checks >= 2 or menu.is_open() or mode == "menu" or (episode.active and episode.stage == "intro"):
 		return
 	_perf_t += delta
 	if _perf_t < 2.0:
@@ -183,11 +197,12 @@ func _start_room() -> void:
 func _enter_device(id: String) -> void:
 	mode = "device"
 	device_id = id
-	_device_t0 = Time.get_ticks_msec() / 1000.0
+	_repair_seconds = 0.0
 	if id == "remote":
 		if episode.stage != "menu":
 			_fresh_remote()
 		set_area("remote")
+		_set_device_zoom()
 		hud.set_mode("episode")
 		episode.begin_dive()
 	else:
@@ -213,23 +228,28 @@ func _open_device(id: String, intro := true) -> void:
 	hero.velocity = Vector3.ZERO
 	world._snap_camera(sp.origin, sp.origin + Vector3(0, 0, -10))
 	# детали в отсеке крупные — камера дальше и выше, чтобы видеть стол целиком
-	if _zoom_before < 0.0:
-		_zoom_before = rig._zoom_target
-	rig._zoom_target = 12.0
-	rig.distance = 12.0
+	_set_device_zoom()
 	rig.pitch = -0.42
 	rig._apply_rotation()
 	repair.finished.connect(func(fixed: bool, mistakes: int):
-		_leave_device(id, fixed, mistakes, Time.get_ticks_msec() / 1000.0 - _device_t0))
+		_leave_device(id, fixed, mistakes, _repair_seconds))
 	if intro:
 		repair.start()
 	else:
 		repair.start_quick()
 
 
+func _set_device_zoom() -> void:
+	if _zoom_before < 0.0:
+		_zoom_before = rig._zoom_target
+	rig._zoom_target = maxf(_zoom_before, 12.0)
+	rig.distance = rig._zoom_target
+
+
 func _close_device() -> void:
 	if _zoom_before > 0.0:
 		rig._zoom_target = _zoom_before
+		rig.distance = _zoom_before
 		_zoom_before = -1.0
 	if repair:
 		repair.active = false
@@ -245,7 +265,7 @@ func _close_device() -> void:
 
 
 func _on_episode_finished(fixed: bool, mistakes: int) -> void:
-	_leave_device("remote", fixed, mistakes, Time.get_ticks_msec() / 1000.0 - _device_t0)
+	_leave_device("remote", fixed, mistakes, _repair_seconds)
 
 
 ## Повторная починка пульта: новая плата и новый эпизод (старые — со всеми впаянными деталями).
@@ -278,6 +298,7 @@ func _leave_device(id: String, fixed: bool, mistakes: int, secs: float) -> void:
 	set_area("room")
 	_close_device()
 	mode = "room"
+	device_id = ""
 	rig.cutscene_release(0.0)
 	await world.come_back(id)
 	await hud.fade_to(0.0, 0.6)
@@ -604,7 +625,7 @@ func dev_device(id: String, intro := true) -> void:
 	world.busy = false
 	mode = "device"
 	device_id = id
-	_device_t0 = Time.get_ticks_msec() / 1000.0
+	_repair_seconds = 0.0
 	hud.fade_to(1.0, 0.0)
 	_open_device(id, intro)
 

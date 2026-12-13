@@ -49,6 +49,7 @@ var interactables: Array = []   ## аттракционы и игрушки: {po
 var _task_text := ""
 var _locked_cd := 0.0
 var _menu := false
+var _lid_tweens := {}
 
 
 func setup(m: Node) -> void:
@@ -152,7 +153,7 @@ func _tutorial_begin() -> void:
 	tutorial = "go_remote"
 	Progress.tracked = "remote"
 	hud.set_task("Подойди к пульту — он у лагеря")
-	await get_tree().create_timer(0.6).timeout
+	await get_tree().create_timer(0.6, false).timeout
 	await hud.say(_lines("tut_start"))
 
 
@@ -268,16 +269,19 @@ func _find_action() -> Dictionary:
 		if d > NEAR or d >= bd:
 			continue
 		bd = d
-		var top := room.v(m["top"])
 		var state := task_state(id)
 		if state == "locked":
 			var need := "лёгкие" if int(t["tier"]) == 1 else "средние"
 			best = {"key": "!", "text": "Закрыто — сначала почини все %s" % need}
+		elif _lid_tweens.has(id) and _lid_tweens[id].is_running():
+			best = {}
 		elif not lid.get(id, false):
 			best = {"key": "E", "text": "Снять крышку", "fn": open_lid.bind(id)}
 		else:
 			var txt := "Залезть внутрь" if state == "open" else "Починить ещё раз  (%d ★)" % Progress.get_stars(id)
 			best = {"key": "E", "text": txt, "fn": dive.bind(id)}
+		if not best.is_empty():
+			best.pos = room.v(m.get("dive", m["pos"]))
 	for it: Dictionary in interactables:
 		if it.has("ok") and not (it["ok"] as Callable).call():
 			continue
@@ -334,14 +338,20 @@ func open_lid(id: String, on := true, time := 0.8) -> void:
 			"unscrew", "unscrew_up":
 				var spin := Basis(axis, TAU * 1.5 * clampf(k / 0.7, 0.0, 1.0))
 				var out := axis * slide * k
+				if id == "flashlight":
+					# При наклоне дальний край муфты остаётся над ворсом ковра.
+					out += Vector3.UP * 0.34 * clampf((k - 0.7) / 0.3, 0, 1)
 				# в конце крышка чуть заваливается набок
 				var tip := Basis(axis.cross(Vector3.UP).normalized() if absf(axis.y) < 0.9 else Vector3.RIGHT, 0.35 * clampf((k - 0.7) / 0.3, 0.0, 1.0))
 				node.transform = Transform3D(tip * spin * rest.basis, rest.origin + out)
 			_:
 				node.transform = Transform3D(rest.basis, rest.origin + off * k)
+	if _lid_tweens.has(id):
+		_lid_tweens[id].kill()
 	var tw := create_tween()
+	_lid_tweens[id] = tw
 	if on:
-		tw.tween_method(f, 0.0, 1.0, time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_method(f, 0.0, 1.0, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
 		tw.tween_method(f, 1.0, 0.0, time * 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if on:
@@ -468,7 +478,7 @@ func finish_repair(id: String, mistakes: int, secs: float) -> void:
 		if g:
 			n += 1
 	var was_done := Progress.is_done(id)
-	var res := Progress.record(id, n, secs)
+	var res := Progress.record(id, n, secs, got)
 	if Progress.tracked == id:
 		Progress.tracked = ""
 	markers.pop(id)
@@ -514,15 +524,15 @@ func _celebrate(id: String) -> void:
 		for i in 6:
 			Fx.signal_ring(room, ir, dir, ir.distance_to(tv) * 0.95, 1.3, 1.0)
 			Sfx.play("ir_pulse", -10.0, 0.02)
-			await get_tree().create_timer(0.26).timeout
-		await get_tree().create_timer(0.7).timeout
+			await get_tree().create_timer(0.26, false).timeout
+		await get_tree().create_timer(0.7, false).timeout
 		room.set_fixed(id, true)
 		Sfx.play("tv_on", -4.0)
 		Sfx.set_music_volume(-26.0, 1.0)
-		get_tree().create_timer(0.6).timeout.connect(func(): Sfx.play_tv("cartoon", -11.0))
+		get_tree().create_timer(0.6, false).timeout.connect(func(): Sfx.play_tv("cartoon", -11.0))
 		var cam2 := tv + Vector3(24, -10, -88)
 		await rig.cutscene(cam2, tv + Vector3(0, -3, 0), 1.6, cam2.distance_to(tv))
-		await get_tree().create_timer(1.4).timeout
+		await get_tree().create_timer(1.4, false).timeout
 	else:
 		var away := Vector3(stand.x - pos.x, 0, stand.z - pos.z)
 		away = away.normalized() if away.length() > 0.01 else Vector3(0, 0, 1)
@@ -561,7 +571,7 @@ func _on_map_closed() -> void:
 
 
 func teleport_to(id: String) -> void:
-	if busy:
+	if busy or not active or (id != "camp" and not Progress.is_done(id)):
 		return
 	busy = true
 	hud.hide_prompt()
@@ -575,7 +585,7 @@ func teleport_to(id: String) -> void:
 		dest = room.v(m["stand"])
 		look = room.v(m["pos"])
 	var col := UiKit.hero_tint()
-	await get_tree().create_timer(0.25).timeout
+	await get_tree().create_timer(0.25, false).timeout
 	await TeleportFx.depart(hero, rig, hud, col)
 	await hud.fade_to(1.0, 0.3)
 	hero.place(dest + Vector3(0, 0.3, 0), rad_to_deg(atan2(look.x - dest.x, look.z - dest.z)))
@@ -584,6 +594,6 @@ func teleport_to(id: String) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	hud.fade_to(0.0, 0.35)
-	await get_tree().create_timer(0.15).timeout
+	await get_tree().create_timer(0.15, false).timeout
 	await TeleportFx.arrive(hero, rig, hud, col)
 	busy = false

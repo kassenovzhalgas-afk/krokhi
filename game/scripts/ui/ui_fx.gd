@@ -67,9 +67,9 @@ class WaveText extends Control:
 	var colors: Array = [UiKit.AMBER]
 	var depth := 9.0
 	var outline := 16
-	var wave := 6.0
+	var wave := 2.5
 	var speed := 2.2
-	var tilt := 0.035
+	var tilt := 0.014
 	var gap := 0.0
 	var appear := 1.0
 	var centered := true
@@ -206,9 +206,9 @@ class StickerButton extends Button:
 		var pill_w := minf(size.x, tw + pad * 2.0 + extra)
 		var hov := clampf(_hover, -0.2, 1.3)
 		var fill := 1.0 if solid else clampf(hov, 0.0, 1.0)
-		var breathe := sin(_t * 3.0) * (0.012 if solid else 0.006) * (1.0 + hov)
-		var sc := 1.0 + 0.07 * hov - 0.07 * _press + breathe
-		var rot := sin(_t * 24.0) * 0.04 * _wig * _wig
+		var breathe := sin(_t * 2.2) * 0.004 * maxf(hov, 0.0)
+		var sc := 1.0 + 0.035 * hov - 0.045 * _press + breathe
+		var rot := sin(_t * 16.0) * 0.012 * _wig * _wig
 		var pivot := Vector2(pill_w * 0.5, h * 0.5) if solid else Vector2(h * 0.5, h * 0.5)
 		draw_set_transform(pivot, rot, Vector2(sc, sc))
 		var o := -pivot

@@ -53,16 +53,19 @@ def rug_y(x, z):
 
 def rug(keep):
     use_collection("Rug")
-    c = (5.0, 5.0)
-    keep(gdisk("rug", 95, 0.0, RY, c, "rug", 0.25, 0.6, segs=96, bevel=0.15))
-    keep(gdisk("rug_ring", 84, RY - 0.05, RY + 0.03, c, "mustard", 0.3, 0.9, segs=96, hole=78))
-    keep(gdisk("rug_ring2", 34, RY - 0.05, RY + 0.03, c, "coral", 0.3, 0.9, segs=72, hole=30))
-    keep(gdisk("rug_ring3", 60, RY - 0.05, RY + 0.02, c, "rug", 0.4, 0.76, segs=80, hole=57))
-    keep(gdisk("rug_center", 12, RY - 0.05, RY + 0.03, c, "mustard", 0.3, 0.9, segs=48))
+    c = (5.0, 0.0, 5.0)
+    # Одна поверхность для орнамента и ворса. Дорожки вплетены в ковёр,
+    # у них нет собственных стенок и перекрывающих друг друга плоскостей.
+    profile = [(0, -0.04), (95, -0.04), (95, 0), (94.0, RY)]
+    fabric = [S("rug", 0.25, 0.60), S("mustard", 0.3, 0.9), S("coral", 0.3, 0.9), S("rug", 0.4, 0.76)]
+    bands = [0, 0, 0, 0, 1, 0, 3, 0, 2, 0, 1]
+    rings = profile + [(r, RY) for r in (84, 78, 60, 57, 34, 30, 12, 0)]
+    keep(glathe("rug", rings, c, mats=fabric, mat_of=bands.__getitem__, segs=144, smooth=18))
+    rk.COLS.append(glathe("rug-colonly", profile + [(0, RY)], c, segs=144))
     for i in range(180):
         a = math.tau * i / 180
-        r = 96.4
-        keep(gbox("tassel", (0.6, 0.18, 2.6), (c[0] + r * math.cos(a), 0.09, c[1] + r * math.sin(a)), "pillow", 0.3, 0.9,
+        r = 96.0
+        keep(gbox("tassel", (0.6, 0.11, 2.6), (c[0] + r * math.cos(a), 0.055, c[2] + r * math.sin(a)), "pillow", 0.3, 0.9,
                   bevel=0.05, yaw=math.degrees(-a) + 90))
 
 
@@ -76,10 +79,10 @@ TRACK_R = 45.0
 def railway(keep):
     use_collection("Railway")
     path = oval_path(TRACK_C[0], TRACK_C[1], TRACK_HALF, TRACK_R, RY, step=1.5)
-    prof = [(-2.3, 0), (2.3, 0), (2.3, 1.0), (2.15, 1.2), (1.35, 1.2), (1.35, 0.75), (0.85, 0.75), (0.85, 1.2),
-            (-0.85, 1.2), (-0.85, 0.75), (-1.35, 0.75), (-1.35, 1.2), (-2.15, 1.2), (-2.3, 1.0)]
+    prof = [(-3.55, 0), (3.55, 0), (3.55, 1.0), (3.35, 1.2), (2.99, 1.2), (2.99, 1.0), (2.51, 1.0), (2.51, 1.2),
+            (-2.51, 1.2), (-2.51, 1.0), (-2.99, 1.0), (-2.99, 1.2), (-3.35, 1.2), (-3.55, 1.0)]
     keep(sweep("track", path, prof, [S("oak", 0.35, 1.0)], closed=True))
-    col_sweep("track", path, [(-3.8, 0), (3.8, 0), (2.2, 1.2), (-2.2, 1.2)], closed=True)
+    col_sweep("track", path, [(-4.65, 0), (4.65, 0), (3.35, 1.2), (-3.35, 1.2)], closed=True)
     # стыки «пазлом» каждые ~18 см
     total = 0.0
     nxt = 9.0
@@ -90,7 +93,7 @@ def railway(keep):
             t = (b - a).normalized()
             p = a + t * (nxt - total)
             yaw = math.degrees(math.atan2(t.x, t.z))
-            keep(gbox("track_joint", (4.7, 0.12, 0.35), (p.x, RY + 1.17, p.z), "oak", 0.0, 0.3, bevel=0.02, yaw=yaw))
+            keep(gbox("track_joint", (6.7, 0.08, 0.22), (p.x, RY + 1.17, p.z), "oak", 0.0, 0.3, bevel=0.02, yaw=yaw))
             nxt += 18.0
         total += seg
     rk.PATHS["train"] = [[round(p[0], 2), round(RY + 1.2, 2), round(p[2], 2)] for p in path]
@@ -139,8 +142,10 @@ def railway(keep):
     for i in range(25):
         a = math.radians(-38 + 76 * i / 24)
         arc.append((TRACK_C[0] + TRACK_HALF + TRACK_R * math.cos(a), RY, TRACK_C[1] - TRACK_R * math.sin(a)))
-    tprof = [(-10, 0), (-4.2, 0), (-4.2, 6.5), (-3.0, 9.2), (0, 10.4), (3.0, 9.2), (4.2, 6.5), (4.2, 0), (10, 0),
-             (9.0, 6.0), (6.5, 11.5), (3.0, 15.0), (0, 16.2), (-3.5, 15.2), (-7.0, 11.0), (-9.2, 5.5)]
+    # Крыша, труба и пассажир должны проходить под сводом вместе с рельсами.
+    inner = [(-4.75, 0), (-4.75, 10.8), (-3.35, 12.5), (0, 13.85), (3.35, 12.5), (4.75, 10.8), (4.75, 0)]
+    tprof = [(-10, 0)] + inner + [(10, 0), (9.0, 6.0), (7.15, 12.0), (4.0, 16.3), (0, 17.3),
+                                   (-4.0, 16.4), (-7.1, 12.2), (-9.2, 5.5)]
     keep(sweep("tunnel", arc, tprof, [S("green", 0.05, 1.0)], closed=False))
     col_sweep("tunnel", arc, tprof, closed=False)
     for (ia, s) in [(4, 1), (12, -1), (20, 1)]:
@@ -148,11 +153,13 @@ def railway(keep):
         tree = [glathe("tree_cone", [(0, 0), (3.0, 0), (2.0, 3.5), (2.6, 3.5), (1.4, 6.5), (1.8, 6.5), (0, 9.5)], (0, 0, 0),
                        "green", 0.2, 1.0, segs=10),
                 gcyl("tree_trunk", 0.6, 2.0, (0, -0.8, 0), "brown", segs=8)]
-        keep(xform(tree, (p[0] + s * 3.0, 15.0, p[2]), rnd(0, 90)))
-    for (ia, sgn) in [(0, -1), (24, 1)]:
-        p = arc[ia]
-        keep(gbox("tunnel_portal", (1.2, 12.5, 10.5), (p[0], RY + 5.5, p[2] + sgn * 0.6), "plastic", 0.2, 0.9, bevel=0.5,
-                  yaw=-38 if sgn < 0 else 38))
+        keep(xform(tree, (p[0] + s * 3.0, 17.4, p[2]), rnd(0, 90)))
+    border = [(-6.25, 0)] + inner + [(6.25, 0), (6.25, 10.9), (4.35, 13.65), (0, 15.45), (-4.35, 13.65), (-6.25, 10.9)]
+    for i, j in ((0, 1), (-1, -2)):
+        rim = Vector(arc[i])
+        end = rim + (rim - Vector(arc[j])).normalized() * 1.1
+        keep(sweep("tunnel_portal", [rim, end], border, [S("plastic", 0.24, 0.95)]))
+        col_sweep("portal", [rim, end], border)
 
     # поезд: паровоз + вагон-«корыто» (в нём катаемся) + цистерна
     use_collection("Train")
@@ -186,9 +193,10 @@ def railway(keep):
         w1.append(gbox("w1_side", (0.6, 3.0, 10.4), (sx * 2.4, 4.7, 0), "green", 0.15, 1.0, bevel=0.25))
     for sz in (-1, 1):
         w1.append(gbox("w1_end", (5.4, 3.0, 0.6), (0, 4.7, sz * 4.9), "green", 0.15, 1.0, bevel=0.25))
-    w1.append(gbox("w1_rim", (5.8, 0.5, 11.0), (0, 6.3, 0), "mustard", 0.3, 1.0, bevel=0.2))
-    w1.append(gbox("w1_rim_in", (4.2, 0.55, 9.4), (0, 6.3, 0), "green", 0.0, 0.4, bevel=0.1))
-    w1.append(gbox("w1_seat", (4.0, 0.8, 2.5), (0, 3.6, -2.5), "oak", 0.3, 1.0, bevel=0.25))
+    for side in (-1, 1):
+        w1.append(gbox("w1_rim", (0.8, 0.5, 9.4), (side * 2.5, 6.3, 0), "mustard", 0.3, 1.0, bevel=0.16))
+        w1.append(gbox("w1_rim", (5.8, 0.5, 0.8), (0, 6.3, side * 5.1), "mustard", 0.3, 1.0, bevel=0.16))
+    w1.append(gbox("w1_seat", (4.2, 0.5, 2.6), (0, 6.35, -3.5), "oak", 0.3, 1.0, bevel=0.16))
     for z in (-3.4, 3.4):
         for sx in (-1, 1):
             w1.append(gcyl("w1_wheel", 1.3, 0.6, (sx * 2.6, 1.3, z), "mustard", 0.2, 1.0, axis='X', segs=16))
@@ -205,14 +213,14 @@ def railway(keep):
             w2.append(gcyl("w2_wheel", 1.3, 0.6, (sx * 2.6, 1.3, z), "mustard", 0.2, 1.0, axis='X', segs=16))
     w2.append(gcyl("w2_hook", 0.4, 1.2, (0, 1.8, 6.0), "ink", axis='Z', segs=8))
     dyn("TRAIN_W2", w2, (0, 0, 0))
-    mark("train", (0, 0, 0), 0, loco_len=14.0, w1_len=11.0, w2_len=11.0, gap=1.4, seat_w1=[0, 3.9, 1.0])
+    mark("train", (0, 0, 0), 0, loco_len=14.0, w1_len=11.0, w2_len=11.0, gap=1.4, seat_w1=[0, 6.6, -3.5])
 
 
 # ===================================================================== ЛАГЕРЬ КРОХ (спавн)
 
 def camp(keep):
     use_collection("Camp")
-    C = (-36.0, RY, 97.0)
+    C = (-36.0, 0.0, 100.0)
     cp = []
     # спичечный коробок-кровать: ящик выдвинут, внутри одеяльце и подушка
     mbx = [gbox("mb_sleeve", (5.6, 1.8, 3.8), (0, 0.9, 0), "red", 0.2, 1.0, bevel=0.15),
@@ -231,8 +239,10 @@ def camp(keep):
     col_cyl("spool", 2.2, 2.7, (C[0] + 2, C[1] + 1.35, C[2] - 1))
     cap = glathe("bottle_cap", [(0, 0), (1.3, 0), (1.45, 0.6), (1.3, 0.62), (0, 0.62)], (C[0] + 2, C[1] + 2.7, C[2] - 1), "red", 0.3, 1.0, segs=21)
     cp.append(cap)
-    for (dx, dz) in [(5.0, -0.5), (-0.6, -4.2)]:
-        cp.append(glathe("thimble", [(0, 1.7), (0.95, 1.7), (1.1, 1.2), (1.15, 0), (0, 0)], (C[0] + 2 + dx, C[1], C[2] - 1 + dz),
+    col_cyl("bottle_cap", 1.4, 0.62, (C[0]+2, C[1]+3.01, C[2]-1))
+    for (dx, dz) in [(5.0, -0.5), (-3.6, -3.2)]:
+        col_cyl("thimble", 1.05, 1.7, (C[0]+2+dx, C[1]+0.85, C[2]-1+dz))
+        cp.append(glathe("thimble", [(0, 0), (1.15, 0), (1.1, 1.2), (0.95, 1.7), (0, 1.7)], (C[0] + 2 + dx, C[1], C[2] - 1 + dz),
                          "chrome", 0.2, 1.0, segs=20))
     # «костёр»: оранжевый светодиод в кольце гаек
     fire_c = (C[0] + 8.0, C[1], C[2] + 6.0)
@@ -242,16 +252,28 @@ def camp(keep):
                    segs=6, yaw=rnd(0, 60))
         cp.append(nut)
     cp.append(glathe("fire_led", [(0, 0), (0.55, 0), (0.6, 0.7), (0.45, 1.1), (0, 1.25)], fire_c, mats=[mat("pr_camp_fire", (1, 0.5, 0.15), 0.3)], segs=14))
-    for sx in (-0.25, 0.25):
-        cp.append(gtube("fire_leg", [(fire_c[0] + sx, fire_c[1] + 0.1, fire_c[2]), (fire_c[0] + sx, fire_c[1] - 0.4, fire_c[2])],
-                        0.06, "chrome", sides=4))
+    assert math.hypot(fire_c[0]-5, fire_c[2]-5) - 2.5 > 97.3
+    cp.append(gcyl("fire_collar", 0.78, 0.17, (fire_c[0], fire_c[1]+0.085, fire_c[2]), "red", segs=16))
     light("omni", (fire_c[0], fire_c[1] + 2.2, fire_c[2]), (1.0, 0.52, 0.2), 1.3, 26.0, "campfire")
+    col_cyl("camp_fire", 0.65, 1.12, (fire_c[0], fire_c[1]+0.56, fire_c[2]))
     # палатка из игральной карты
-    tent = []
-    for s in (-1, 1):
-        tent.append(gbox("card", (5.6, 0.08, 4.0), (0, 1.6, s * 1.1), "paper", 0.6, 1.0, bevel=0.02, pitch=s * 54))
-    tent.append(gstar("card_mark", 0.8, 0.35, 0.05, (0, 1.6, -1.2), [S("red", 0.4, 1.0)], facing="-z"))
-    cp += xform(tent, (C[0] - 9, C[1], C[2] - 6), 70)
+    tilt = 52
+    rise, reach = math.sin(math.radians(tilt)), math.cos(math.radians(tilt))
+    cy, cz = 2 * rise + 0.04 * reach, 2 * reach - 0.04 * rise
+    tent = [gbox("card_mat", (5.2, 0.10, 4.4), (0, 0.05, 0), "teal", bevel=0.045),
+            gcyl("card_ridge", 0.08, 5.65, (0, cy + 2*rise, 0), "mustard", axis='X', segs=12)]
+    for side in (-1, 1):
+        panel = [gbox("card", (5.6, 0.08, 4.0), (0, 0, 0), "paper", 0.6, 1.0, bevel=0.028),
+                 gstar("card_mark", 0.92, 0.43, 0.022, (0, 0.038, 0), [S("red", 0.5, 1.0)], yaw=90)]
+        for end in (-1, 1):
+            panel.append(gstar("card_pip", 0.27, 0.13, 0.022, (end*2.26, 0.038, -end*1.45),
+                               [S("red", 0.5, 1.0)], yaw=end*90))
+        tent += xform(panel, (0, cy, side*cz), pitch=side*tilt)
+    tent_origin = (C[0] - 10, C[1], C[2] - 4)
+    assert math.hypot(tent_origin[0] - 5, tent_origin[2] - 5) - 3.8 > 97.3
+    cp += xform(tent, tent_origin, 70)
+    for side in (-1, 1):
+        col_box("card", (5.6, 0.08, 4), local_to_world((0, cy, side*cz), tent_origin, 70), 70, side*tilt)
     # флажок «КРОХИ»
     cp.append(gcyl("toothpick", 0.1, 7.5, (C[0] - 2, C[1] + 3.75, C[2] + 9), "oak", segs=6))
     flag = [gbox("flag", (3.8, 2.2, 0.05), (1.95, 6.3, 0), "coral", 0.4, 1.0, bevel=0.01),
@@ -268,62 +290,126 @@ def camp(keep):
 
 def remote(keep):
     use_collection("Devices")
-    O, YAW = (-10.0, RY, 78.0), 188.0       # ИК-глазок смотрит на телевизор (+Z)
-    body = [gbox("rm_bottom", (5.0, 1.0, 18.0), (0, 0.5, 0), "ink", 0.1, 0.8, bevel=0.45),
-            gbox("rm_pcb", (4.3, 0.15, 16.6), (0, 1.0, 0), "pcb", 0.4, 1.0, bevel=0.05)]
-    for (x, z, sx, sz) in [(0.6, -3.0, 1.3, 1.3), (-1.0, 2.5, 0.8, 1.6), (1.2, 4.6, 0.6, 0.9)]:
-        body.append(gbox("rm_chip", (sx, 0.3, sz), (x, 1.2, z), "black", 0.2, 0.8, bevel=0.05))
-    for k in range(2):
-        body.append(gcyl("rm_bat", 0.68, 5.0, (-1.05 + 2.1 * k, 1.75, 5.8), "navy", 0.2, 1.0, axis='Z', segs=16))
-        body.append(gcyl("rm_bat_top", 0.7, 0.8, (-1.05 + 2.1 * k, 1.75, 3.6 if k else 8.0), "mustard", 0.3, 1.0, axis='Z', segs=16))
-    body.append(glathe("rm_led", [(0, 0), (0.3, 0), (0.32, 0.5), (0, 0.75)], (0, 1.1, -9.0), mats=[B.M_GLASS_C], segs=10, pitch=-90))
+    O, YAW = (-10.0, RY, 78.0), 188.0
+    # Нижняя ванночка с бортиками. Крышка открывает и плату, и отсек батарей.
+    rim = 1.88
+    body = [gslab("rm_bottom", 5.0, 18.0, 0, 0.5, (0, 0), "ink", 0.1, 0.85, corner=0.62, bevel=0.16),
+            gslab("rm_pcb", 4.3, 11.1, 0.5, 0.67, (0, -2.76), "pcb", 0.4, 1.0, corner=0.25, bevel=0.05),
+            gbox("rm_divider", (4.3, 0.68, 0.24), (0, 0.84, 3.0), "ink", bevel=0.07)]
+    for sign in (-1, 1):
+        body += [gbox("rm_rail", (0.32, 1.53, 17.5), (2.34 * sign, rim - 0.765, 0), "ink", bevel=0.14, segs=3),
+                 gbox("rm_end", (4.85, 1.53, 0.52), (0, rim - 0.765, 8.68 * sign), "ink", bevel=0.22, segs=3)]
+    for x, z, w, d in [(0.6, -3, 1.3, 1.6), (-1, 1.2, 0.8, 1.6), (1.2, -6.5, 0.65, 0.9)]:
+        body.append(gbox("rm_chip", (w, 0.32, d), (x, 0.84, z), "black", 0.2, 0.8, bevel=0.055))
+        for pin in range(4):
+            body.append(gbox("rm_pins", (w + 0.4, 0.1, 0.1), (x, 0.725, z + (pin-1.5) * d / 4), "chrome", bevel=0.02))
+    for k in range(3):
+        x = -1.84 + 0.29 * k
+        body.append(gtube("rm_trace", [(x, 0.68, -7.75), (x, 0.68, -4.5-k*0.25), (0.55, 0.68, -3.7-k*0.25)],
+                          0.042, "mustard", sides=6, smooth=0.18))
+        body.append(gcyl("rm_contact", 0.1, 0.03, (x, 0.69, -7.75), "mustard", segs=12))
+    cell_r, cell_y = 0.64, 1.14
+    assert cell_y + cell_r < rim - 0.07
+    for side in (-1, 1):
+        x = 1.0 * side
+        body += [gcyl("rm_bat", cell_r, 4.07, (x, cell_y, 5.8 + side * 0.35), "navy", 0.2, 1.0, axis='Z', segs=28, bevel=0.06),
+                 gcyl("rm_bat_top", cell_r, 0.72, (x, cell_y, 5.8 - side * 2.05), "mustard", 0.3, 1.0, axis='Z', segs=28, bevel=0.06),
+                 gcyl("rm_bat_pin", 0.25, 0.22, (x, cell_y, 5.8 - side * 2.52), "chrome", axis='Z', segs=16)]
+        for pole in (-1, 1):
+            body.append(gbox("rm_spring", (0.74, 0.7, 0.27), (x, cell_y, 5.8 + pole * 2.53), "chrome", bevel=0.08))
+    body.append(glathe("rm_led", [(0, 0), (0.3, 0), (0.32, 0.5), (0.26, 0.66), (0, 0.75)], (0, 1.1, -8.93),
+                       mats=[B.M_GLASS_C], segs=20, pitch=-90))
     keep(xform(body, O, YAW))
-    col_box("remote", (5.0, 2.2, 18.0), (O[0], O[1] + 1.1, O[2]), yaw=YAW)
-    lid = [gbox("rm_top", (5.0, 1.1, 18.0), (0, 1.6, 0), "ink", 0.25, 0.95, bevel=0.45),
-           gcyl("rm_power", 0.5, 0.3, (1.2, 2.25, -7.0), "red", 0.3, 1.0, segs=14)]
-    for r in range(4):
-        for c in range(3):
-            lid.append(gbox("rm_num", (0.9, 0.25, 0.7), (-1.2 + 1.2 * c, 2.2, 1.6 + r * 1.15), "plastic", 0.4, 1.0, bevel=0.12))
-    lid.append(glathe("rm_dpad", [(0.8, 0), (1.5, 0), (1.5, 0.25), (0.8, 0.25)], (0, 2.15, -3.0), "plastic", 0.3, 1.0, segs=24))
-    lid.append(gcyl("rm_ok", 0.55, 0.3, (0, 2.25, -3.0), "mustard", 0.3, 1.0, segs=16))
-    for sx in (-1, 1):
-        lid.append(gbox("rm_vol", (0.8, 0.28, 2.4), (sx * 1.6, 2.2, -0.2), "plastic", 0.3, 0.9, bevel=0.15))
-    lid.append(gtext("rm_brand", "КРОХА", 0.5, (0, 2.16, 7.6), [S("plastic", 0.4, 0.9)], fnt=B.FONT, facing="up", depth=0.03, yaw=180))
+    col_box("remote", (5.0, rim, 18.0), (O[0], O[1] + rim / 2, O[2]), yaw=YAW)
+    top = 2.25
+    lid = [gslab("rm_top", 5.0, 18.0, rim, top, (0, 0), "ink", 0.25, 0.95, corner=0.58, bevel=0.15),
+           gcyl("rm_power", 0.58, 0.24, (1.2, top + 0.12, -7.0), "red", 0.3, 1.0, segs=28, bevel=0.09)]
+    # Легенды привязаны к высоте клавиш, переносятся и поворачиваются вместе с крышкой.
+    def label(text, x, z, size, color="ink", height=0.24):
+        glyph = gtext("rm_keycap", text, size, (x, top + height + 0.008, z), [S(color, 0.55, 1.0)],
+                      fnt=B.FONT, facing="up", depth=0.018)
+        coords = [v.co for v in glyph.data.vertices]
+        cy = (min(p.y for p in coords) + max(p.y for p in coords)) / 2
+        glyph.data.transform(Matrix.Translation((0, -cy, 0)))
+        lid.append(glyph)
+
+    arc = [(1.2 + 0.275 * math.sin(a), top + 0.247, -7.0 - 0.275 * math.cos(a))
+           for a in [0.64 + (math.tau - 1.28) * k / 18 for k in range(19)]]
+    lid.append(gtube("rm_power_ring", arc, 0.04, "paper", sides=8))
+    lid.append(gtube("rm_power_bar", [(1.2, top + 0.247, -7.34), (1.2, top + 0.247, -7.0)], 0.043, "paper", sides=8))
+    for i, ch in enumerate("123456789*0#"):
+        x, z = 1.28 * (i % 3 - 1), 1.96 + (i // 3) * 1.17
+        lid.append(gbox("rm_num", (1.02, 0.25, 0.87), (x, top + 0.115, z), "plastic", 0.45, 1.0, bevel=0.11, segs=3))
+        label(ch, x, z, 0.61)
+    lid += [gdisk("rm_dpad", 1.59, top, top + 0.24, (0, -3), "plastic", 0.3, 1.0, segs=48, hole=0.84, bevel=0.085),
+            gcyl("rm_ok", 0.7, 0.24, (0, top + 0.12, -3), "mustard", 0.3, 1.0, segs=32, bevel=0.08)]
+    label("OK", 0, -3, 0.56)
+    for k in range(4):
+        arrow = prism("rm_arrow", [(-0.2, -0.11), (0.2, -0.11), (0, 0.15)], 0.02, [S("ink", 0.4, 0.75)])
+        arrow.matrix_world = rk.M((0, top + 0.248, -3), 90 * k) @ rk.M((0, 0, -1.21))
+        lid.append(arrow)
+    for side, ch in [(-1, "VOL"), (1, "CH")]:
+        x = side * 1.56
+        lid.append(gbox("rm_vol", (0.95, 0.25, 2.25), (x, top + 0.115, -0.05), "plastic", 0.3, 0.9, bevel=0.11, segs=3))
+        label("+", x, -0.68, 0.7)
+        label(ch, x, -0.05, 0.32)
+        label("-", x, 0.57, 0.7)
+    label("КРОХА", 0.0, 7.32, 0.69, "plastic", 0)
     lid = xform(lid, O, YAW)
-    hinge = local_to_world((2.5, 1.1, 0), O, YAW)
+    hinge = local_to_world((2.5, rim, 0), O, YAW)
     dyn("LID_remote", lid, hinge)
     stand = local_to_world((-5.5, 0, 2.0), O, YAW)
     dev_mark("remote", O, YAW, stand, (O[0], O[1] + 6, O[2]), lid="DYN_LID_remote", open="hinge",
              axis=list(dir_to_world((0, 0, 1), YAW)), angle=-118.0, dive=list(local_to_world((0, 2.5, 2.0), O, YAW)),
-             ir=list(local_to_world((0, 1.1, -9.2), O, YAW)))
+             ir=list(local_to_world((0, 1.1, -9.2), O, YAW)), lid_box=[4.98, top + 0.21 - rim, 17.98])
 
 
 def flashlight(keep):
     use_collection("Devices")
     O, YAW = (-93.0, 0.0, -10.0), 0.0
-    cy = 2.1
-    fl = []
-    fl.append(gcyl("fl_body", 1.6, 12.0, (0, cy, 0), "red", 0.15, 1.0, axis='X', segs=24, bevel=0.3))
-    for k in range(5):
-        fl.append(gcyl("fl_grip", 1.68, 0.35, (2.0 + k * 0.8, cy, 0), "ink", 0.2, 0.8, axis='X', segs=24, bevel=0.1))
-    fl.append(glathe("fl_head", [(0, -6.0), (1.6, -6.0), (2.4, -9.0), (2.5, -10.5), (2.2, -10.6), (0, -10.6)], (0, cy, 0), "chrome", 0.2, 1.0,
-                     segs=28, roll=90))
-    fl.append(gcyl("fl_lens", 2.15, 0.2, (-10.55, cy, 0), mats=[mat("pr_flash_lens", (1.0, 0.95, 0.8), 0.1)], axis='X', segs=28, bevel=0.0))
-    fl.append(gbox("fl_button", (1.4, 0.6, 1.0), (-2.0, cy + 1.55, 0), "ink", 0.2, 0.8, bevel=0.25))
+    # Продольная ось всех деталей — X. Переднее кольцо опирается на паркет,
+    # задняя муфта на ковёр, поэтому их радиусы различаются на толщину ковра.
+    cy = 2.45
+    rear = cy - RY
+
+    def shell(name, profile, color="chrome", **kwargs):
+        return glathe(name, profile, (0, cy, 0), color, 0.23, 1.0, segs=48, roll=-90, **kwargs)
+
+    fl = [gcyl("fl_body", 1.72, 12.15, (0, cy, 0), "red", 0.15, 1.0, axis='X', segs=40, bevel=0.18),
+          shell("fl_head", [(0, -9.26), (0.6, -9.26), (1.53, -9.89), (1.94, -10.36),
+                            (1.97, -10.63), (2.09, -10.77), (2.28, -10.77), (cy, -10.6),
+                            (cy, -9.41), (2.38, -9.24), (2.29, -9.16), (2.16, -8.32),
+                            (1.83, -6.25), (1.78, -5.88), (0, -5.88)],
+                mats=[S("chrome", 0.25, 0.95), S("ink", 0.3, 0.8), S("red", 0.2, 0.9)],
+                mat_of=lambda i: 0 if i < 5 or i == 9 else (1 if i < 10 else 2)),
+          shell("fl_lens", [(0, -10.66), (1.4, -10.63), (1.96, -10.55), (1.96, -10.46), (0, -10.48)],
+                mats=[mat("pr_flash_lens", (1.0, 0.95, 0.8), 0.1)]),
+          shell("fl_emitter", [(0, -9.64), (0.41, -9.6), (0.54, -9.5), (0.54, -9.24), (0, -9.24)], "mustard"),
+          gcyl("fl_trim", 1.85, 0.35, (-5.92, cy, 0), "mustard", 0.3, 1.0, axis='X', segs=40, bevel=0.08),
+          gbox("fl_switch", (2.58, 0.52, 1.36), (-2.8, cy + 1.65, 0), "ink", bevel=0.21, segs=3),
+          gbox("fl_button", (1.45, 0.26, 1.0), (-2.48, cy + 1.97, 0), "mustard", bevel=0.11, segs=3)]
+    for k in range(3):
+        fl.append(gbox("fl_ridge", (0.085, 0.08, 0.76), (-2.7 + 0.23*k, cy + 2.09, 0), "orange", bevel=0.03))
+    for k in range(6):
+        fl.append(gcyl("fl_grip", 1.84, 0.46, (1.0 + k * 0.8, cy, 0), "ink", 0.2, 0.8, axis='X', segs=40, bevel=0.13))
     keep(xform(fl, O, YAW))
-    col_box("flashlight", (17.0, 4.8, 4.8), (O[0] - 2.5, 2.4, O[2]))
-    cap = [glathe("fl_cap", [(0, 6.0), (1.75, 6.0), (1.8, 6.4), (1.8, 7.8), (1.5, 8.2), (0, 8.2)], (0, cy, 0), "chrome", 0.2, 1.0,
-                  segs=24, roll=-90)]
-    for k in range(8):
-        a = math.tau * k / 8
-        cap.append(gbox("fl_knurl", (1.6, 0.18, 0.18), (6.9, cy + 1.8 * math.cos(a), 1.8 * math.sin(a)), "chrome", 0.4, 1.0, bevel=0.03))
-    cap.append(gtube("fl_loop", [(8.2, cy, 0), (9.6, cy + 1.2, 0), (10.6, cy, 0), (9.6, cy - 1.2, 0), (8.2, cy, 0)], 0.15, "ink", sides=6,
-                     smooth=0.6))
+    col_box("flashlight", (12.0, 3.52, 3.3), (O[0], cy, O[2]))
+    col_box("flashlight_head", (4.75, 4.7, 4.1), (O[0] - 8.37, cy, O[2]))
+    cap = [shell("fl_cap", [(0, 6.0), (1.79, 6.0), (rear, 6.24), (rear, 6.53), (1.94, 6.62),
+                             (1.94, 7.92), (1.7, 8.22), (0, 8.22)],
+                 mats=[S("chrome", 0.24, 1.0), S("ink", 0.2, 0.85)], mat_of=lambda i: 1 if 1 <= i <= 3 else 0),
+           gcyl("fl_eye", 0.55, 0.41, (8.3, cy, 0), "ink", axis='X', segs=24, bevel=0.1)]
+    for k in range(12):
+        a = math.tau * k / 12
+        cap.append(gbox("fl_knurl", (1.03, 0.16, 0.21), (7.27, cy + 1.94 * math.cos(a), 1.94 * math.sin(a)),
+                        "chrome", 0.4, 1.0, bevel=0.065, pitch=math.degrees(a)))
+    cap.append(gtube("fl_loop", [(8.4, cy + 0.14, 0), (9.78, cy + 1.05, 0), (10.83, cy, 0), (9.78, cy - 1.05, 0),
+                                 (8.4, cy - 0.14, 0)], 0.145, "ink", sides=10, smooth=0.74))
     cap = xform(cap, O, YAW)
     dyn("LID_flashlight", cap, local_to_world((7.0, cy, 0), O, YAW))
-    dev_mark("flashlight", O, YAW, local_to_world((13.0, 0, 0), O, YAW), (O[0] + 6, 9.0, O[2]), lid="DYN_LID_flashlight",
+    dev_mark("flashlight", O, YAW, local_to_world((7.4, RY, 5.7), O, YAW), (O[0] + 6, 9.0, O[2]), lid="DYN_LID_flashlight",
              open="unscrew", axis=list(dir_to_world((1, 0, 0), YAW)), slide=5.0,
-             dive=list(local_to_world((6.0, cy, 0), O, YAW)), beam=list(local_to_world((-10.6, cy, 0), O, YAW)),
+             dive=list(local_to_world((6.0, cy, 0), O, YAW)), beam=list(local_to_world((-10.83, cy, 0), O, YAW)),
              beam_dir=list(dir_to_world((-1, 0, 0), YAW)))
 
 
@@ -421,6 +507,14 @@ def speaker(keep):
              open="hinge", axis=list(dir_to_world((1, 0, 0), YAW)), angle=-120.0, dive=list(local_to_world((0, 9.0, 0), O, YAW)))
 
 
+def mount(child, body):
+    # dyn() запекает ориентацию и выставляет location. matrix_world в этот
+    # момент ещё не пересчитана Blender. Берём локальную разность явно.
+    offset = child.location - body.location
+    child.parent = body
+    child.location = offset
+
+
 def rc_car(keep):
     use_collection("Devices")
     O, YAW = (128.0, 0.25, 92.0), 90.0
@@ -441,6 +535,8 @@ def rc_car(keep):
         car.append(gbox("rc_light", (1.6, 0.8, 0.3), (sx * 3.4, 7.8, -8.0), mats=[mat("pr_lamp_bulb", (1, 0.8, 0.5), 0.4)], bevel=0.1))
     for k in range(4):
         car.append(gbox("rc_vent", (5.0, 0.3, 0.35), (0, 9.45, -6.6 + k * 0.9), "ink", 0.2, 0.6, bevel=0.08))
+    for z in (-5.8, 5.6):
+        car.append(gcyl("rc_axle", 0.65, 14.3, (0, 4.5, z), "ink", axis='X', segs=16))
     car = xform(car, O, YAW)
     wheels = []
     for (sx, z) in [(-1, -5.8), (1, -5.8), (-1, 5.6), (1, 5.6)]:
@@ -449,20 +545,24 @@ def rc_car(keep):
         for k in range(10):
             a = math.tau * k / 10
             w.append(gbox("rc_tread", (3.7, 0.6, 0.9), (0, 4.2 * math.cos(a), 4.2 * math.sin(a)), "ink", 0.1, 0.5, bevel=0.15, pitch=math.degrees(a)))
-        w = xform(w, local_to_world((sx * 6.2, 4.3, z), O, YAW), YAW)
+        w = xform(w, local_to_world((sx * 7.25, 4.5, z), O, YAW), YAW)
         wheels.append(w)
     body = dyn("RC", car, O)
     for i, w in enumerate(wheels):
         wo = dyn("RC_W%d" % i, w, (w[0].matrix_world.translation.x, w[0].matrix_world.translation.z, -w[0].matrix_world.translation.y))
-        kit.parent(wo, body)
+        mount(wo, body)
     lid = [gbox("rc_hatch", (6.0, 0.6, 3.0), (0, 9.7, 5.0), "lime", 0.4, 1.0, bevel=0.25),
            gbox("rc_hatch_grip", (2.0, 0.4, 0.6), (0, 10.1, 6.0), "ink", bevel=0.15)]
     lid = xform(lid, O, YAW)
     lo = dyn("LID_rc", lid, local_to_world((0, 9.7, 3.5), O, YAW))
-    kit.parent(lo, body)
-    col_box("rc", (11, 12, 18), (O[0], 6.0, O[2]), yaw=YAW)
+    mount(lo, body)
+    col_box("rc", (10.5, 6.5, 17.0), (O[0], O[1]+6.25, O[2]), yaw=YAW)
+    col_box("rc_cab", (8, 2.7, 6), local_to_world((0, 10.75, -0.6), O, YAW), yaw=YAW)
+    for side in (-1, 1):
+        for z in (-5.8, 5.6):
+            col_box("rc_wheel", (3.6, 8.8, 7.2), local_to_world((side * 7.25, 4.5, z), O, YAW), yaw=YAW)
     dev_mark("rc", O, YAW, local_to_world((0, 0, 13.0), O, YAW), (O[0], 22.0, O[2]), lid="DYN_LID_rc", open="hinge",
-             axis=list(dir_to_world((1, 0, 0), YAW)), angle=110.0, dive=list(local_to_world((0, 10.0, 5.0), O, YAW)))
+             axis=list(dir_to_world((1, 0, 0), YAW)), angle=-110.0, dive=list(local_to_world((0, 10.0, 5.0), O, YAW)))
     # трасса-кольцо, по которой RC поедет после починки (по ковру-дорожке)
     rk.PATHS["rc"] = [[round(128 + 24 * math.sin(math.tau * i / 64), 2), 0.25, round(72 + 20 * math.cos(math.tau * i / 64), 2)] for i in range(64)]
 
@@ -484,7 +584,7 @@ def console(keep):
     lid = xform(lid, O, YAW)
     dyn("LID_console", lid, local_to_world((0, 4.45, -0.4), O, YAW))
     # геймпад на полу с проводом
-    gp_o = (-4.0, RY, 104.0)
+    gp_o = (-4.0, 0.0, 104.0)
     gp = [puffy("pad_body", (6.4, 1.5, 3.4), (0, 0.9, 0), "ink", 0.2, 0.9, puff=0.5, cuts=5),
           puffy("pad_grip_l", (2.0, 1.4, 3.0), (-2.6, 0.8, 1.2), "ink", 0.2, 0.9, puff=0.6, cuts=4, yaw=-15),
           puffy("pad_grip_r", (2.0, 1.4, 3.0), (2.6, 0.8, 1.2), "ink", 0.2, 0.9, puff=0.6, cuts=4, yaw=15),
@@ -493,7 +593,7 @@ def console(keep):
     for (dx, dz, s) in [(2.2, -0.6, "lime"), (2.8, -0.1, "red"), (2.2, 0.4, "sky"), (1.6, -0.1, "mustard")]:
         gp.append(gcyl("pad_btn", 0.25, 0.3, (dx, 1.7, dz), s, 0.4, 1.0, segs=10))
     keep(xform(gp, gp_o, 160))
-    keep(gtube("pad_cable", [(gp_o[0] + 1, RY + 0.3, gp_o[2] + 2), (gp_o[0] + 6, RY + 0.3, 108.0), (14.0, 0.3, 111.0), (16.0, 3.4, 119.0)],
+    keep(gtube("pad_cable", [(gp_o[0] + 1, 0.3, gp_o[2] + 2), (gp_o[0] + 6, 0.3, 108.0), (14.0, 0.3, 111.0), (16.0, 3.4, 119.0)],
                0.22, "ink", 0.2, 0.7, sides=6, smooth=3.0))
     dev_mark("console", O, YAW, local_to_world((0, 0, 14.0), O, YAW), (O[0], 30.0, O[2] - 14.0), lid="DYN_LID_console", open="slide",
              offset=list(dir_to_world((0, 1.0, -9.0), YAW)), dive=list(local_to_world((0, 4.5, 0), O, YAW)))
@@ -565,7 +665,7 @@ def alarmclock(keep):
 
 def excavator(keep):
     use_collection("Excavator")
-    O = (78.0, 0.0, -50.0)      # смотрит в +X (к столу)
+    O = (78.0, RY, -50.0)      # смотрит в +X (к столу)
     ex = []
     for s in (-1, 1):
         tz = s * 8.5
@@ -589,9 +689,9 @@ def excavator(keep):
     ex.append(glathe("exc_beacon", [(0, 0), (1.2, 0), (1.1, 1.4), (0, 1.8)], (4.0, 30.5, -4.0), mats=[mat("pr_beacon_orange", (1, 0.5, 0.1), 0.3)], segs=14))
     ex.append(gtext("exc_t", "КРОХА-СТРОЙ", 1.3, (-2.0, 13.8, 9.1), [S("ink", 0.2, 0.6)], fnt=B.FONT, facing="+z", depth=0.06))
     keep(xform(ex, O, 0))
-    col_box("excavator", (30.0, 30.0, 23.0), (O[0], 15.0, O[2]))
+    col_box("excavator", (30.0, 30.0, 23.0), (O[0], O[1] + 15.0, O[2]))
     # стрела / рукоять / ковш — отдельные узлы, Godot двигает их по IK (опоры — в марке)
-    piv_boom = (O[0] + 9.5, 16.0, O[2] + 3.0)
+    piv_boom = (O[0] + 9.5, O[1] + 16.0, O[2] + 3.0)
     boom = [gbox("boom", (40.0, 4.6, 3.6), (20.0, 0, 0), "mustard", 0.15, 1.0, bevel=1.2),
             gbox("boom_stripe", (30.0, 0.9, 3.7), (22.0, 1.4, 0), "ink", 0.2, 0.7, bevel=0.2),
             gcyl("boom_pin", 1.6, 5.0, (0, 0, 0), "ink", axis='Z', segs=14),
@@ -688,28 +788,71 @@ def slide_and_ramps(keep):
         keep(gcyl("slide_leg", 0.8, h, (p[0], h / 2, p[2] + 3.6), "coral", 0.2, 1.0, segs=10))
         keep(gtube("slide_brace", [(p[0], h * 0.5, p[2] - 3.6), (p[0], h * 0.5, p[2] + 3.6)], 0.4, "coral", 0.2, 1.0, sides=8))
     rk.PATHS["slide"] = [list(p) for p in path]
-    # оранжевая трасса для машинок — пандус с пола на кровать
-    a, b = (-60.0, 0.0, 80.0), (-87.0, 46.6, 26.0)
-    mid, yaw, pitch, length = rk.ramp_frame(a, b, 7.0)
-    tr = [gbox("ramp_track", (7.0, 0.6, length), (0, -0.3, 0), "orange", 0.3, 1.0, bevel=0.2)]
-    for s in (-1, 1):
-        tr.append(gbox("ramp_rail", (0.6, 1.4, length), (s * 3.2, 0.5, 0), "orange", 0.3, 1.0, bevel=0.2))
-    keep(xform(tr, tuple(mid), yaw, pitch))
-    col_ramp("bed_ramp", a, b, 7.0, 1.0)
-    for s in (-1, 1):
-        side_a = (a[0] + s * 3.5 * math.cos(math.radians(yaw)), a[1] + 1.4, a[2] - s * 3.5 * math.sin(math.radians(yaw)))
-        side_b = (b[0] + s * 3.5 * math.cos(math.radians(yaw)), b[1] + 1.4, b[2] - s * 3.5 * math.sin(math.radians(yaw)))
-        col_ramp("bed_ramp_rail", side_a, side_b, 0.6, 2.0)
-    # опора из книг под серединой пандуса
-    mp = Vector(a).lerp(Vector(b), 0.45)
-    hgt = 0.0
-    for i in range(7):
-        th = rnd(2.6, 3.6)
-        if hgt + th > mp.y - 0.8:
-            break
-        keep(gbox("ramp_book", (rnd(16, 20), th, rnd(12, 15)), (mp.x, hgt + th / 2, mp.z), random.choice(["red", "blue", "teal", "mustard", "coral"]),
-                  0.15, 1.0, bevel=0.35, yaw=yaw + rnd(-8, 8)))
+    # Оранжевый трек. Конец пандуса выходит на горизонтальную площадку:
+    # иначе дальний борт уходит в боковину кровати ниже простыни.
+    a, b = (-53.0, 0.0, 83.0), (-82.7, 46.55, 30.0)
+    _, yaw, pitch, _ = rk.ramp_frame(a, b, 7.0)
+    extension = local_to_world((0, -0.45, 16.0), b, yaw)
+
+    def track_section(start, end):
+        center, turn, angle, span = rk.ramp_frame(start, end, 7.0)
+        parts = [gbox("ramp_track", (7.0, 0.6, span), (0, -0.3, 0), "orange", 0.3, 1.0, bevel=0.13)]
+        side_up = math.cos(math.radians(angle))
+        side_forward = math.sin(math.radians(angle))
+        for s in (-1, 1):
+            parts.append(gbox("ramp_rail", (0.6, 1.4, span), (s * 3.2, 0.5, 0), "orange", 0.3, 1.0, bevel=0.16))
+            parts.append(gbox("ramp_stripe", (0.17, 0.035, span - 0.32), (s * 2.52, 0.003, 0), "mustard", 0.5, 1.0, bevel=0.01))
+            rail_center = local_to_world((s * 3.2, 0.5 * side_up, 0.5 * side_forward), center, turn)
+            col_box("bed_ramp_rail", (0.6, 1.4, span), rail_center, turn, angle)
+        keep(xform(parts, tuple(center), turn, angle))
+        col_ramp("bed_ramp", start, end, 7.0, 0.6)
+
+    track_section(a, b)
+    track_section(b, extension)
+    keep(gcyl("ramp_pin", 0.23, 6.2, (b[0], b[1]-0.215, b[2]), "orange", 0.3, 1.0, axis='X', yaw=yaw, segs=16))
+    for side in (-1, 1):
+        keep(gcyl("ramp_hinge", 0.9, 0.71, local_to_world((side * 3.2, 0.4, 0), b, yaw),
+                  "mustard", 0.3, 1.0, axis='X', yaw=yaw, segs=20))
+    # Ограничение высоты по НИЖНЕЙ кромке наклонной ленты над всей
+    # обложкой, включая поворот. Книги целиком лежат на ровной части ковра.
+    mp = Vector(a).lerp(Vector(b), 0.51)
+    center = local_to_world((-4.35, 0, 0), mp, yaw)
+    slope = math.tan(math.radians(-pitch))
+    deck = mp.y - 0.6 / math.cos(math.radians(pitch))
+    book_depth = 10.8
+    max_height = deck - book_depth / 2 * slope
+    hgt = RY
+    covers = ["teal", "coral", "mustard", "blue", "red", "navy", "mustard"]
+    weights = [2.8, 2.5, 2.6, 3.3, 2.7, 2.9, 2.5]
+    for i, color in enumerate(covers):
+        turn = [-3.5, 1.5, 4, -2, 2.8, -4, 0][i]
+        angle = math.radians(turn)
+        width = [14.5, 14.0, 13.6, 14.3, 14.4, 14.0, 14.6][i]
+        th = weights[i] * (max_height - RY) / sum(weights)
+        front = abs(math.sin(angle)) * width / 2 + math.cos(angle) * book_depth / 2
+        assert hgt + th <= deck - slope * front + 1e-5
+        origin = (center[0], hgt, center[2])
+        for x in (-width/2, width/2):
+            for z in (-book_depth/2, book_depth/2):
+                p = local_to_world((x, 0, z), origin, yaw + turn)
+                assert math.hypot(p[0] - 5, p[2] - 5) < 93.95
+        book = [gbox("ramp_pages", (width - 0.46, th - 0.36, book_depth - 0.32), (0, th/2, 0),
+                     "paper", 0.28, 0.93, bevel=0.10),
+                gbox("ramp_spine", (width, th, 0.68), (0, th/2, -book_depth/2 + 0.34),
+                     color, 0.25, 1.0, bevel=0.22, segs=3)]
+        for lift in (0.1, th-0.1):
+            book.append(gbox("ramp_cover", (width, 0.2, book_depth - 0.28), (0, lift, 0.14),
+                             color, 0.2, 1.0, bevel=0.08))
+        for edge in (-1, 1):
+            book.append(gbox("ramp_binding", (0.22, th - 0.4, 0.04), (edge * (width/2 - 1.4), th/2, -book_depth/2),
+                             "paper", 0.55, 1.0, bevel=0.01))
+        keep(xform(book, origin, yaw + turn))
+        col_box("ramp_book", (width, th, book_depth), (center[0], hgt + th/2, center[2]), yaw + turn)
         hgt += th
+    # Стойка подпирает ленту в середине, её верх не проходит сквозь трассу.
+    post_h = deck - max_height - slope*0.52
+    keep(gbox("ramp_brace", (5.55, post_h, 1.04), local_to_world((-0.35, max_height + post_h/2 - mp.y, 0), mp, yaw),
+              "ink", 0.25, 0.85, bevel=0.09, yaw=yaw))
     # линейка: со стола на подоконник
     a2, b2 = (115.0, 75.0, -139.0), (96.0, 92.0, -139.0)
     mid, yaw, pitch, length = rk.ramp_frame(a2, b2, 4.0)
@@ -726,7 +869,17 @@ def slide_and_ramps(keep):
 def cars(keep):
     use_collection("Cars")
     mat_road = mat("pr_road_mat", (0.3, 0.3, 0.35), 0.8)
-    keep(gslab("road_mat", 76, 92, 0.0, 0.25, (138.0, 61.0), mats=[mat_road], corner=4.0))
+    road = gslab("road_mat", 76, 92, 0.0, 0.25, (138.0, 61.0), mats=[mat_road], corner=4.0)
+    for vertex in road.data.vertices:
+        if vertex.co.z > 0:
+            vertex.co.x *= 37.4 / 38
+            vertex.co.y *= 45.4 / 46
+    road.data.update()
+    keep(road)
+    collider = road.copy()
+    collider.name = "road_mat-colonly"
+    kit.link(collider)
+    rk.COLS.append(collider)
     styles = [("red", "SPORT"), ("mustard", "BUGGY"), ("sky", "RETRO")]
     for i, (strip, kind) in enumerate(styles):
         O = (112.0 + i * 12.0, 0.25, 22.0)
@@ -755,15 +908,19 @@ def cars(keep):
         for sx in (-1.8, 1.8):
             body.append(gbox("car_lamp", (1.0, 0.6, 0.2), (sx, 2.4, 6.0 if kind != "BUGGY" else 5.5), mats=[mat("pr_lamp_bulb", (1, 0.8, 0.5), 0.4)], bevel=0.1))
             body.append(gbox("car_tail", (1.0, 0.5, 0.2), (sx, 2.4, -6.0 if kind != "BUGGY" else -5.5), mats=[B.M_LED_R], bevel=0.1))
-        bo = dyn("CAR_%d" % i, xform(body, O, 0), O)
         rw = 1.9 if kind == "BUGGY" else 1.5
+        axle = {"SPORT": 3.48, "BUGGY": 3.29, "RETRO": 4.22}[kind]
+        wheelbase = 3.4 if kind == "BUGGY" else 3.6
+        for z in (-wheelbase, wheelbase):
+            body.append(gcyl("axle", 0.33, 2*axle, (0, rw, z), "ink", axis="X", segs=12))
+        bo = dyn("CAR_%d" % i, xform(body, O, 0), O)
         for k, (sx, sz) in enumerate([(-1, 1), (1, 1), (-1, -1), (1, -1)]):
-            wpos = (O[0] + sx * 3.0, O[1] + rw, O[2] + sz * (3.6 if kind != "BUGGY" else 3.4))
-            w = [glathe("tire", [(rw * 0.55, -0.6), (rw, -0.6), (rw * 1.05, 0), (rw, 0.6), (rw * 0.55, 0.6)], (0, 0, 0), "ink", 0.2, 0.7,
-                        segs=18, roll=90),
+            wpos = (O[0] + sx * axle, O[1] + rw, O[2] + sz * wheelbase)
+            w = [glathe("tire", [(rw * 0.55, -0.6), (rw * 0.94, -0.6), (rw, 0), (rw * 0.94, 0.6), (rw * 0.55, 0.6)], (0, 0, 0), "ink", 0.2, 0.7,
+                        segs=24, roll=90),
                  gcyl("hub", rw * 0.55, 1.3, (0, 0, 0), "chrome" if kind != "RETRO" else "paper", 0.3, 1.0, axis='X', segs=12)]
             wo = dyn("CAR_%d_W%d" % (i, k), xform(w, wpos, 0), wpos)
-            kit.parent(wo, bo)
+            mount(wo, bo)
         mark("car_%d" % i, O, 0, seat=[0, 3.3, -1.0], wheel_r=rw, kind=kind)
     # трамплин для прыжков
     a, b = (164.0, 0.25, 48.0), (164.0, 6.5, 62.0)
@@ -900,39 +1057,57 @@ def floor_toys(keep):
     use_collection("Toys")
     # ксилофон (ноты при прыжках по пластинам)
     XO, XYAW = (24.0, RY, 22.0), 0.0
-    xy = [gbox("xy_rail", (1.2, 1.6, 22.0), (-7.6, 0.8, 0), "oak", 0.2, 1.0, bevel=0.3),
-          gbox("xy_rail", (1.2, 1.6, 22.0), (7.6, 0.8, 0), "oak", 0.2, 1.0, bevel=0.3)]
+    # Рейки сходятся ровно под гвоздиками по мере уменьшения пластин.
+    xy = []
+    for side in (-1, 1):
+        start, end = (side * 6.8, 0.8, -9.1), (side * 3.3, 0.8, 9.1)
+        mid, turn, _, span = rk.ramp_frame(start, end, 1.2)
+        xy.append(gbox("xy_rail", (1.05, 1.6, span + 2.0), mid, "oak", 0.2, 1.0, bevel=0.21, yaw=turn))
     keep(xform(xy, XO, XYAW))
     bars = []
     cols = ["red", "orange", "mustard", "lime", "green", "teal", "blue", "purple"]
     for k in range(8):
-        ln = 16.0 - k * 1.0
+        ln = 16.0 - k
         z = -9.1 + k * 2.6
-        bar = [gbox("xy_bar", (ln, 0.8, 2.2), (0, 0, 0), cols[k], 0.3, 1.0, bevel=0.3)]
+        bar = [gbox("xy_bar", (ln, 0.8, 2.2), (0, 0, 0), cols[k], 0.3, 1.0, bevel=0.26)]
         for sx in (-ln / 2 + 1.2, ln / 2 - 1.2):
-            bar.append(gcyl("xy_nail", 0.25, 0.2, (sx, 0.45, 0), "chrome", segs=8))
+            bar.append(gcyl("xy_nail", 0.25, 0.11, (sx, 0.435, 0), "chrome", segs=16, bevel=0.04))
         wp = local_to_world((0, 2.0, z), XO, XYAW)
         dyn("XYLO_%d" % k, xform(bar, wp, XYAW), wp)
         bars.append({"node": "DYN_XYLO_%d" % k, "pos": [round(v, 2) for v in wp], "len": ln, "note": k})
-    keep(gtube("mallet", [(XO[0] - 10, RY + 0.4, XO[2] + 12), (XO[0] - 1, RY + 0.4, XO[2] + 15)], 0.3, "oak", sides=6))
-    keep(puffy("mallet_head", (1.8, 1.8, 1.8), (XO[0] - 0.4, RY + 0.9, XO[2] + 15.2), "red", 0.3, 1.0, puff=1.0, cuts=4))
+    for side in (-1, 1):
+        low = local_to_world((0, 0, side * 16.7), XO, XYAW)
+        high = local_to_world((0, 2.4, side * 10.2), XO, XYAW)
+        keep(ramp_vis("xy_ramp", low, high, 7.5, 0.6, "oak", 0.33, 1.0))
+        col_ramp("xy_ramp", low, high, 7.5, 0.6)
+    handle, head = (11.7, RY + 0.3, 26.0), (16.8, RY + 0.92, 36.8)
+    keep(gtube("mallet", [handle, head], 0.3, "oak", sides=14))
+    ball_profile = [(0.92*math.sin(math.pi*i/18), -0.92*math.cos(math.pi*i/18)) for i in range(19)]
+    keep(glathe("mallet_head", ball_profile, head, "red", 0.3, 1.0, segs=24))
+    rk.COLS.append(glathe("mallet_head-colonly", ball_profile, head, segs=12))
+    center, turn, tilt, span = rk.ramp_frame(handle, head, 0.6)
+    col_box("mallet", (0.48, 0.56, span), center, turn, tilt)
     mark("xylophone", XO, XYAW, bars=bars, bar_w=2.2)
-    # домино дугой
+    # Равные хорды на одной ровной дорожке ковра. Ось поворота оставляем
+    # в трансформе узла, чтобы при падении костяшка толкала следующую.
     doms = []
+    spots = [[], [(0, 0)], [(-1,-1), (1,1)], [(-1,-1), (0,0), (1,1)],
+             [(-1,-1), (1,-1), (-1,1), (1,1)]]
+    spots.extend([spots[4] + [(0,0)], spots[4] + [(-1,0), (1,0)]])
+    radius, space = 88.5, 3.36
     for k in range(16):
-        t = k / 15
-        x = 36.0 + 46.0 * t
-        z = 72.0 + 14.0 * math.sin(t * math.pi * 1.2)
-        dz = 14.0 * math.pi * 1.2 * math.cos(t * math.pi * 1.2) / 46.0
-        yaw = math.degrees(math.atan2(1.0, dz)) if False else math.degrees(math.atan2(46.0, 14.0 * math.pi * 1.2 * math.cos(t * math.pi * 1.2)))
-        d = [gbox("domino", (2.4, 4.6, 0.8), (0, 2.3, 0), "paper", 0.45, 1.0, bevel=0.22),
-             gbox("domino_line", (2.0, 0.12, 0.84), (0, 2.3, 0), "ink", bevel=0.02)]
-        for (py, px) in [(1.2, -0.5), (1.2, 0.5), (3.4, 0.0), (0.9, 0.0)][:1 + k % 4]:
-            d.append(gcyl("pip", 0.24, 0.86, (px, py, 0), "ink", axis='Z', segs=8))
-        pos = (x, rug_y(x, z), z)
-        dyn("DOMINO_%d" % k, xform(d, pos, yaw), pos)
-        doms.append({"node": "DYN_DOMINO_%d" % k, "pos": [round(v, 2) for v in pos], "yaw": round(yaw, 1)})
-    mark("dominoes", (36.0, RY, 72.0), 0, list=doms, size=[2.4, 4.6, 0.8])
+        a = 0.34 + 2 * k * math.asin(space / (2 * radius))
+        pos = (5 + radius * math.sin(a), RY, 5 + radius * math.cos(a))
+        yaw = math.degrees(a) + 90
+        d = [gbox("domino", (2.4, 4.6, 0.8), (0, 2.3, 0), "paper", 0.45, 1.0, bevel=0.12, segs=3),
+             gbox("domino_line", (1.98, 0.075, 0.815), (0, 2.3, 0), "ink", bevel=0.025)]
+        for py, value in [(1.2, 1 + k % 6), (3.4, 1 + (k*5 + 3) % 6)]:
+            for x, y in spots[value]:
+                d.append(gcyl("pip", 0.181, 0.824, (x * 0.55, py + y * 0.53, 0), "ink", axis='Z', segs=16, bevel=0.018))
+        tile = dyn("DOMINO_%d" % k, xform(d, pos), pos)
+        tile.rotation_euler.z = math.radians(yaw)
+        doms.append({"node": tile.name, "pos": [round(v, 3) for v in pos], "yaw": round(yaw, 2)})
+    mark("dominoes", doms[0]["pos"], 0, list=doms, size=[2.4, 4.6, 0.8])
     # пляжный мяч
     bc = (-52.0, RY + 6.0, 60.0)
     prof = []
@@ -964,26 +1139,47 @@ def floor_toys(keep):
         blk.append(gtext("block_l2", letters[(k + 3) % 8], 3.2, (2.78, -1.1, 0), [S("paper", 0.6, 1.0)], fnt=B.FONT, facing="+x", depth=0.08))
         keep(xform(blk, c, yaw))
         col_box("block", (5.5, 5.5, 5.5), c, yaw=yaw)
-    # лего россыпью
+    # Пятна россыпи с проверкой всего следа кирпичика, включая углы.
+    # Резервируем габарит поезда, тоннеля и обе стороны кромки ковра.
     lego_cols = ["red", "blue", "mustard", "lime", "coral", "teal", "paper"]
-    spots = [(60, 95), (66, 99), (-60, 30), (-66, 24), (95, 20), (-30, -60), (-20, -66), (40, -90), (110, -10), (-120, 70),
-             (-125, 60), (70, -20), (-5, 104), (88, 120), (30, 100), (-90, -40)]
-    for (x, z) in spots:
-        for k in range(random.randint(1, 3)):
-            lx, lz = x + rnd(-4, 4), z + rnd(-4, 4)
-            yv = rug_y(lx, lz)
-            w2 = random.choice([2, 4])
-            br = [gbox("lego", (1.6, 1.15, 0.8 * w2), (0, 0.575, 0), random.choice(lego_cols), 0.25, 1.0, bevel=0.08)]
+    spots = [(60, 95), (66, 99), (-61, 29), (-66, 24), (72, 16), (-30, -60), (-20, -66),
+             (-6, -86), (106, -10), (-111, 70), (-125, 60), (61, -18), (-19, 105), (88, 120), (31, 103), (-95, -40)]
+    rng = random.Random(7426)
+    placed = []
+    for x, z in spots:
+        for k in range(rng.randint(1, 3)):
+            w2 = rng.choice([2, 4])
+            radius = math.hypot(0.8, 0.4 * w2)
+            for _ in range(120):
+                lx, lz = x + rng.uniform(-6, 6), z + rng.uniform(-6, 6)
+                dist = math.hypot(lx-5, lz-5)
+                track = abs(math.hypot(max(0, abs(lx - TRACK_C[0]) - TRACK_HALF), lz-TRACK_C[1]) - TRACK_R)
+                if track < radius + (10.5 if lx > 65 else 4.2):
+                    continue
+                if 93.5 - radius < dist < 98 + radius:
+                    continue
+                if any(math.hypot(px-lx, pz-lz) < size + radius + 0.4 for px, pz, size in placed):
+                    continue
+                if lx < -116 and 74 < lz < 92 or lx > 96 and lz > 10 and lz < 110 and lx < 179:
+                    continue
+                break
+            else:
+                continue
+            placed.append((lx, lz, radius))
+            color, turn = rng.choice(lego_cols), rng.uniform(0, 180)
+            br = [gbox("lego", (1.6, 1.15, 0.8 * w2), (0, 0.575, 0), color, 0.25, 1.0, bevel=0.08)]
             for i in range(2):
                 for j in range(w2):
-                    br.append(gcyl("stud", 0.25, 0.2, (-0.4 + i * 0.8, 1.25, -0.4 * (w2 - 1) + j * 0.8), br[0].data.materials[0].name.split(":")[1]
-                                   if False else "paper", 0.5, 1.0, segs=10))
-            # шипы — того же цвета, что кирпичик
-            for o in br[1:]:
-                o.data.materials[0] = br[0].data.materials[0]
-            keep(xform(br, (lx, yv, lz), rnd(0, 180)))
+                    br.append(gcyl("stud", 0.25, 0.2, (-0.4 + i * 0.8, 1.25, -0.4 * (w2 - 1) + j * 0.8),
+                                   color, 0.42, 1.0, segs=14, bevel=0.035))
+            yv = rug_y(lx, lz)
+            keep(xform(br, (lx, yv, lz), turn))
+            col_box("lego", (1.59, 1.26, 0.8 * w2), (lx, yv + 0.63, lz), turn)
+    assert len(placed) >= len(spots)
+    print("Bricks:", len(placed), "closest to track:", round(min(
+        abs(math.hypot(max(0, abs(x - TRACK_C[0]) - TRACK_HALF), z-TRACK_C[1]) - TRACK_R) - r for x, z, r in placed), 3))
     # бумага с рисунком и мелки
-    pp = (30.0, RY, -76.0)
+    pp = (18.0, RY, -69.0)
     paper = [gbox("paper_sheet", (21.0, 0.06, 29.7), (0, 0.03, 0), "paper", 0.7, 1.0, bevel=0.01)]
     sun = [(math.cos(a) * 3.2 + 5, 0.1, math.sin(a) * 3.2 - 9) for a in [math.tau * i / 20 for i in range(21)]]
     paper.append(gtube("draw_sun", sun, 0.25, "orange", 0.5, 1.0, sides=5))
@@ -998,14 +1194,19 @@ def floor_toys(keep):
     paper.append(gtube("draw_kroha", fig, 0.22, "blue", 0.4, 1.0, sides=5))
     paper.append(gtube("draw_kroha_h", [(5 + 1.2 * math.cos(a), 0.1, 3.8 + 1.2 * math.sin(a)) for a in [math.tau * i / 12 for i in range(13)]],
                        0.2, "blue", 0.4, 1.0, sides=5))
-    keep(xform(paper, pp, 15))
-    for k, s in enumerate(["red", "blue", "lime", "mustard", "orange", "purple"]):
-        c = (pp[0] + rnd(-16, 16), RY + 0.45, pp[2] + rnd(16, 22) * (1 if k % 2 else -1))
-        yaw = rnd(0, 180)
+    for stroke in paper[1:]:
+        stroke.scale.z = 0.07
+        stroke.location.z = 0.06
+    keep(xform(paper, pp, 8))
+    col_box("drawing", (21, 0.065, 29.7), (pp[0], RY+0.0325, pp[2]), yaw=8)
+    crayons = [(2, -74, 78), (4.3, -68, 81), (1, -62, 101), (34.5, -71, 75), (37, -65, 89), (39, -68, 103)]
+    for (x, z, yaw), s in zip(crayons, ["red", "blue", "lime", "mustard", "orange", "purple"]):
+        c = (x, rug_y(x,z) + 0.48, z)
         cr = [gcyl("crayon", 0.45, 7.0, (0, 0, 0), s, 0.3, 1.0, axis='X', segs=10),
               gcyl("crayon_wrap", 0.48, 4.0, (-0.6, 0, 0), "paper", 0.5, 1.0, axis='X', segs=10),
               glathe("crayon_tip", [(0, 0), (0.45, 0), (0.15, 1.2), (0, 1.3)], (3.5, 0, 0), s, 0.3, 1.0, segs=10, roll=-90)]
         keep(xform(cr, c, yaw))
+        col_box("crayon", (7.15, 0.88, 0.8), c, yaw)
     # слинки у батареи
     keep(helix("slinky", (-2.0, 4.0, -116.0), 3.6, 0.55, 22, 0.16, [S("chrome", 0.2, 1.0)], axis_dir=(1, 0, 0.3), bend=12.0, sides=6))
     # плюшевый мишка у стены

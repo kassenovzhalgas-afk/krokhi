@@ -28,6 +28,8 @@ var _iron: Node3D
 var _pouch: Node3D
 var _run_length := 0.8
 var _jump_length := 1.0
+var _feet: Array[int] = []
+var _crouch := 0.0
 
 
 static func selection() -> String:
@@ -116,6 +118,10 @@ func attach(parent: Node, portrait := false, id := "") -> bool:
 		player.play(_clips.Idle)
 		player.advance(0.0)
 	else:
+		for side in [".L", ".R"]:
+			var foot := _bone("Foot" + side)
+			if foot >= 0:
+				_feet.append(foot)
 		_setup_tree()
 	return true
 
@@ -207,20 +213,14 @@ func showcase_step(delta: float, look: Vector2, expression: String, blink: float
 	express(delta, expression, blink)
 
 
-func motion(delta: float, hero: Hero, phase: float, run: float, air: float, carry: float,
-		solder: float, squash: float, turn: float, look: Vector2) -> void:
+func motion(delta: float, hero: Hero, arc: float, run: float, air: float, carry: float,
+		solder: float, squash: float, turn: float, look: Vector2, boost: float) -> void:
 	_remove_look()
 	if _chest >= 0:
 		var q := skeleton.get_bone_pose_rotation(_chest)
 		skeleton.set_bone_pose_rotation(_chest, (_hold_delta.inverse() * q).normalized())
 		_hold_delta = Quaternion.IDENTITY
-	# Фаза шага связана со звуком ног, фаза прыжка следует скорости Hero.
-	var vy := hero.velocity.y
-	var launch := hero.carry_jump_velocity if hero.carried else hero.jump_velocity
-	var arc := 0.5 - 0.33 * clampf(vy / launch, 0.0, 1.0) + 0.32 * clampf(-vy / 14.0, 0.0, 1.0)
-	if hero.is_on_floor():
-		arc = 0.94
-	tree.set("parameters/RunTime/seek_request", _run_length * phase / TAU)
+	tree.set("parameters/RunTime/seek_request", _run_length * hero.step_phase / TAU)
 	tree.set("parameters/JumpTime/seek_request", _jump_length * arc)
 	tree.set("parameters/MixRun/blend_amount", clampf(run * 1.48, 0.0, 1.0))
 	tree.set("parameters/MixJump/blend_amount", air)
@@ -238,9 +238,24 @@ func motion(delta: float, hero: Hero, phase: float, run: float, air: float, carr
 		var q := skeleton.get_bone_pose_rotation(_chest)
 		skeleton.set_bone_pose_rotation(_chest, (_hold_delta * q).normalized())
 	_look(look * (1.0 - carry * 0.6) * (1.0 - solder))
-	# Масштабируем только визуальную модель вокруг точки опоры на земле.
+	# Второй толчок: подтягиваем колено, выносим противоположную руку.
+	# Кисти остаются на детали, если она в руках.
+	if boost > 0.001:
+		_aim(_bone("Thigh.L"), Vector3(0.24, -0.26, 1.0), boost * 0.88)
+		_aim(_bone("Shin.L"), Vector3(0.16, -1.0, -0.8), boost)
+		_aim(_bone("UpperArm.R"), Vector3(-0.58, 1.0, 0.16), boost * (1.0 - carry))
+		_aim(_bone("Forearm.R"), Vector3(-0.12, 1.0, 0.25), boost * (1.0 - carry))
+	var bank := boost * (1.0 - carry)
+	model.rotation = Vector3(-0.07 * bank, 0.0, turn * 0.45 + 0.13 * bank)
 	model.scale = Vector3(1.0 - squash * 0.1, 1.0 + squash * 0.21, 1.0 - squash * 0.1)
-	model.rotation.z = turn * 0.45
+	model.position = Vector3.ZERO
+	if hero.is_on_floor() and not hero.riding and not hero.driving:
+		_plant_feet(hero, delta)
+	elif not hero.riding and not hero.driving:
+		_crouch = move_toward(_crouch, 0.0, delta * 2.8)
+		model.position.y = _crouch
+	else:
+		_crouch = 0.0
 	# Episode1 интерполирует положение детали с коэффициентом 0.6.
 	# Компенсируем задержку на равномерном ходу, исключая телепорты.
 	_carry_lead = Vector3.ZERO
@@ -252,6 +267,61 @@ func motion(delta: float, hero: Hero, phase: float, run: float, air: float, carr
 	else:
 		_prev_anchor = Vector3.INF
 	_place_tools()
+
+
+## Контакт обуви. У всех троих одна колодка (art/krokhi/garments.py).
+## Во время смешивания клипов проверяем весь край подошвы. На склоне
+## дополнительно учитываем касание капсулы и наклоняем каждую стопу.
+func _plant_feet(hero: Hero, delta: float) -> void:
+	if _feet.size() != 2:
+		return
+	var up := hero.get_floor_normal()
+	var n := skeleton.global_basis.transposed() * up
+	if n.y < 0.5:
+		return
+	var gap := hero.foot_radius * (1.0 - up.y) / n.length()
+	n = n.normalized()
+	var tilt := Basis(Quaternion(Vector3.UP, n))
+	var shifts := Vector2.ZERO
+	for i in 2:
+		var foot := _feet[i]
+		var ankle := skeleton.get_bone_global_pose(foot)
+		var skin := ankle * skeleton.get_bone_global_rest(foot).affine_inverse()
+		var sole := skin * Vector3(0.23125 if i == 0 else -0.23125, 0.0, 0.08125)
+		var low := sole.y - 0.188 * absf(skin.basis.x.y) - 0.213 * absf(skin.basis.z.y)
+		var correction := ankle.origin.y - n.dot(ankle.origin) - gap - minf(0.0, low)
+		shifts[i] = correction / n.y
+	# На ровной поверхности сохраняем авторский шаг и его фазу полёта.
+	if up.y > 0.9999 and _crouch > -0.002:
+		_crouch = 0.0
+		model.position.y = maxf(0.0, maxf(shifts.x, shifts.y)) * model.scale.y
+		return
+	var goal := clampf(minf(shifts.x, shifts.y), -0.31, 0.0) if up.y < 0.9999 else 0.0
+	_crouch = lerpf(_crouch, goal, 1.0 - exp(-22.0 * delta))
+	model.position.y = _crouch * model.scale.y
+	for i in 2:
+		_fit_leg(_feet[i], shifts[i] - _crouch, tilt)
+
+
+## Решение для бедра и голени с сохранением длины обеих костей.
+func _fit_leg(foot: int, height: float, tilt: Basis) -> void:
+	var shin := skeleton.get_bone_parent(foot)
+	var thigh := skeleton.get_bone_parent(shin)
+	var hip := skeleton.get_bone_global_pose(thigh).origin
+	var knee := skeleton.get_bone_global_pose(shin).origin
+	var ankle := skeleton.get_bone_global_pose(foot)
+	var a := hip.distance_to(knee)
+	var b := knee.distance_to(ankle.origin)
+	var target := ankle.origin + Vector3.UP * height
+	var axis := (target - hip).normalized()
+	var d := clampf(hip.distance_to(target), absf(a - b) + 0.001, a + b - 0.001)
+	var along := (a * a - b * b + d * d) / (2.0 * d)
+	var bend := Vector3.BACK.slide(axis).normalized() * sqrt(maxf(0.0, a * a - along * along))
+	_aim(thigh, axis * along + bend, 1.0)
+	_aim(shin, axis * (d - along) - bend, 1.0)
+	var parent := skeleton.get_bone_global_pose(shin).basis.orthonormalized()
+	var foot_basis := parent.inverse() * tilt * ankle.basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(foot, foot_basis.get_rotation_quaternion())
 
 
 ## Позы аттракционов поверх клипов. «sit» — сидит (поезд), «drive» — сидит и держит руль,

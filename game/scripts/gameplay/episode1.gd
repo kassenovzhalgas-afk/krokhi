@@ -93,7 +93,6 @@ var tray := {}
 var busy := false
 var attempts := 0
 var burned := 0
-var t_start := 0.0
 var tv_on := false
 var _first_install := true
 var _leash_cd := 0.0
@@ -162,7 +161,6 @@ func setup(m: Node) -> void:
 		Game.skip_menu_once = true
 		Sfx.stop_all()
 		get_tree().reload_current_scene())
-	t_start = Time.get_ticks_msec() / 1000.0
 	if Dev.is_shooting():
 		stage = "wire"
 	else:
@@ -199,7 +197,6 @@ func begin_dive() -> void:
 	mistakes = 0
 	attempts = 0
 	burned = 0
-	t_start = Time.get_ticks_msec() / 1000.0
 	var sp: Transform3D = level.spawn_point()
 	hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
 	hero.velocity = Vector3.ZERO
@@ -263,7 +260,7 @@ func _intro() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.fade_to(0.0, 2.0)
 	hud.show_title(2.4, "КРОХИ  ·  ЛЁГКАЯ ПОЛОМКА", "ПУЛЬТ", "Почини пульт изнутри — паяльником и законом Ома")
-	await get_tree().create_timer(1.2).timeout
+	await get_tree().create_timer(1.2, false).timeout
 	await rig.cutscene(Vector3(-20, 16, 82), hero.global_position + Vector3(0, 1.5, 0), 3.2)
 	await rig.cutscene(behind, hero.global_position + Vector3(0, 1.6, 0), 1.6)
 	await rig.cutscene_release(0.8)
@@ -453,7 +450,7 @@ func _solder_at(p: Vector3, time: float) -> void:
 	hud.hide_prompt()
 	_face(p)
 	anim.soldering = true
-	await get_tree().create_timer(0.45).timeout
+	await get_tree().create_timer(0.45, false).timeout
 	var smoke := Fx.smoke(level, p + Vector3(0, 0.5, 0))
 	Sfx.play("solder", -4.0, 0.05)
 	var glow := OmniLight3D.new()
@@ -467,12 +464,12 @@ func _solder_at(p: Vector3, time: float) -> void:
 		glow.light_energy = randf_range(0.6, 1.6)
 		if i % 2 == 0:
 			Fx.sparks(level, p + Vector3(0, 0.4, 0), 8, 5.0)
-		await get_tree().create_timer(0.25).timeout
+		await get_tree().create_timer(0.25, false).timeout
 	smoke.emitting = false
 	glow.queue_free()
-	get_tree().create_timer(3.0).timeout.connect(smoke.queue_free)
+	get_tree().create_timer(3.0, false).timeout.connect(smoke.queue_free)
 	anim.soldering = false
-	await get_tree().create_timer(0.25).timeout
+	await get_tree().create_timer(0.25, false).timeout
 	hero.input_enabled = true
 	busy = false
 
@@ -528,7 +525,7 @@ func _after_throw() -> void:
 	hud.show_notebook(true)
 	await hud.say(LINES["after_throw"])
 	hud.show_notebook(false)
-	hud.show_toast("Тетрадь с законом Ома — клавиша Tab")
+	hud.show_toast("Тетрадь с законом Ома", 2.8, "TAB")
 
 
 func _take_from_tray(id: String) -> void:
@@ -705,13 +702,13 @@ func _burn(I: float, formula: String) -> void:
 	epoxy.albedo_color = Color(0.08, 0.06, 0.05, 0.85)
 	_set_power(0.0)
 	burned += 1
-	get_tree().create_timer(2.5).timeout.connect(func(): smoke.emitting = false)
+	get_tree().create_timer(2.5, false).timeout.connect(func(): smoke.emitting = false)
 	await hud.say(_fmt(LINES["burn"], I))
 	await hud.fade_to(1.0, 0.5)
 	epoxy.albedo_color = old_col
 	smoke.queue_free()
 	rig.cutscene_release(0.0)
-	await get_tree().create_timer(0.3).timeout
+	await get_tree().create_timer(0.3, false).timeout
 	await hud.fade_to(0.0, 0.6)
 	hud.show_toast("Дед Ом поставил новый светодиод")
 	hero.input_enabled = true
@@ -732,7 +729,7 @@ func _dim(I: float, formula: String) -> void:
 	for i in 4:
 		Fx.signal_ring(level, p_led_tip, Vector3(0, 0, -1), 6.0, 0.9, 0.25)
 		Sfx.play("ir_pulse", -20.0, 0.03, 0.8)
-		await get_tree().create_timer(0.45).timeout
+		await get_tree().create_timer(0.45, false).timeout
 	await hud.say(_fmt(LINES["dim"], I))
 	_led(0.0)
 	_set_power(0.0)
@@ -751,31 +748,30 @@ func _success(I: float, formula: String) -> void:
 	anim.express("laugh", 3.0)
 	_set_power(1.0)
 	hud.show_current("%s мА" % _ma(I), 0, formula)
-	var pulsing := true
-	var pulse := func():
-		var k := 0
-		while pulsing:
-			_led(6.0 + 4.0 * sin(k * 1.7))
+	# Tween привязан к эпизоду. После диалога пульт больше не создаёт
+	# кольца и не играет звук в уже выгруженной комнате.
+	var pulse := create_tween().set_loops()
+	pulse.tween_callback(func():
+		if active and level.is_inside_tree():
+			_led(6.0 + 4.0 * sin(Time.get_ticks_msec() * 0.0077))
 			Fx.signal_ring(level, p_led_tip, Vector3(0, 0, -1), 30.0, 1.1, 1.0)
-			Sfx.play("ir_pulse", -16.0, 0.03)
-			k += 1
-			await get_tree().create_timer(0.22).timeout
-		_led(0.0)
-	pulse.call()
-	await get_tree().create_timer(1.6).timeout
+			Sfx.play("ir_pulse", -16.0, 0.03))
+	pulse.tween_interval(0.22)
+	await get_tree().create_timer(1.6, false).timeout
 	# ИК-сигнал улетает в окошко пульта — дальше его видно уже из детской
 	for i in 3:
 		Fx.signal_ring(level, p_window, Vector3(0, 0, -1), 40.0, 1.2, 1.0)
 		Sfx.play("ir_pulse", -10.0, 0.02)
-		await get_tree().create_timer(0.3).timeout
+		await get_tree().create_timer(0.3, false).timeout
 	await hud.say(_fmt(LINES["ok"], I))
 	await hud.say(_lines_hero(LINES["finale"]))
-	pulsing = false
+	pulse.kill()
+	_led(0.0)
 	_set_power(0.0)
 	await rig.cutscene(hero.global_position + Vector3(4.0, 3.2, 7.5), hero.global_position + Vector3(0, 1.6, 0), 1.6)
 	hero.velocity.y = hero.jump_velocity
 	hero.jumped.emit()
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(1.0, false).timeout
 	hud.set_task("")
 	active = false
 	finished.emit(true, mistakes)
@@ -792,7 +788,7 @@ func _turn_tv_on() -> void:
 	tv_on = true
 	Sfx.play("tv_on", -4.0)
 	Sfx.set_music_volume(-26.0, 1.0)
-	get_tree().create_timer(0.6).timeout.connect(func(): Sfx.play_tv("cartoon", -8.0))
+	get_tree().create_timer(0.6, false).timeout.connect(func(): Sfx.play_tv("cartoon", -8.0))
 	var tv := MaterialLibrary.get_material("tv_screen") as ShaderMaterial
 	var tw := create_tween()
 	tw.tween_method(func(v: float):

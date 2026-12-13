@@ -20,7 +20,13 @@ var selected := ""
 var root: Control
 var bg: ColorRect
 var header: VBoxContainer
-var chips: HBoxContainer
+var legend: HBoxContainer
+var counters: HBoxContainer
+var hint: Label
+var _transition: Tween
+var _card_tween: Tween
+var _closing := false
+var _card_height := 978.0
 var view: MapView
 var vp: SubViewport
 var cam: Camera3D
@@ -52,7 +58,7 @@ func _ready() -> void:
 	bg = ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.material = UiFx.shader_material("shader_type canvas_item;
-uniform float t = 0.0;
+
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	vec2 uv = UV;
@@ -64,22 +70,18 @@ void fragment() {
 	vec2 cell = floor(g);
 	float s = step(0.985, h(cell)) * (0.5 + 0.5 * sin(TIME * (1.0 + h(cell + 3.0) * 3.0) + h(cell) * 30.0));
 	float d = length(fract(g) - 0.5);
-	c += vec3(0.9, 0.85, 1.0) * s * smoothstep(0.18, 0.0, d) * 0.7;
-	COLOR = vec4(c, 0.97);
+	c += vec3(0.9, 0.85, 1.0) * s * (1.0 - smoothstep(0.0, 0.2, d)) * 0.45;
+	COLOR = vec4(c, 1.0);
 }")
 	root.add_child(bg)
 	_build_render()
 	_build_header()
 	_build_view()
 	_build_card()
-	var hint := UiKit.label("ЛКМ — выбрать место   ·   M или Esc — закрыть", 17, Color(UiKit.DIM, 0.85), UiKit.toy(0.9))
-	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hint.offset_top = -46
-	hint.offset_bottom = -18
-	hint.offset_left = -400
-	hint.offset_right = 400
+	hint = UiKit.label("ЛКМ или стрелки — выбор    ·    Enter — действие    ·    E — цель    ·    M / Esc — закрыть", 18, UiKit.DIM, UiKit.toy(0.55))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(hint)
+	root.resized.connect(_layout)
 
 
 # ------------------------------------------------------------------ рендер комнаты сверху
@@ -120,11 +122,12 @@ func _build_render() -> void:
 	cam.look_at_from_position(Vector3(0, 700, 0.001), Vector3.ZERO, Vector3.FORWARD)
 	cam.current = true
 	pvp = SubViewport.new()
-	pvp.size = Vector2i(560, 330)
+	pvp.size = Vector2i(864, 448)
 	pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	pvp.msaa_3d = Viewport.MSAA_4X
 	root.add_child(pvp)
 	pcam = Camera3D.new()
+	pcam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	pcam.fov = 42.0
 	pcam.near = 0.5
 	pcam.far = 900.0
@@ -150,36 +153,45 @@ static func world_to_uv(p: Vector3) -> Vector2:
 
 func _build_header() -> void:
 	header = VBoxContainer.new()
-	header.position = Vector2(64, 34)
-	header.add_theme_constant_override("separation", 2)
+	header.add_theme_constant_override("separation", -3)
 	root.add_child(header)
-	var cap := UiKit.caption("Ночная смена · Детская", 15, UiKit.AMBER)
-	header.add_child(cap)
-	var t := UiKit.title("КАРТА ПОЛОМОК", 58, UiKit.CREAM, 1.5)
-	header.add_child(t)
-	chips = HBoxContainer.new()
-	chips.add_theme_constant_override("separation", 12)
-	header.add_child(chips)
-
-
-func _chip(text: String, col: Color) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.1, 0.06, 0.18, 0.92), 18, 14.0, Color(col, 0.55), 2))
-	var l := UiKit.label(text, 19, col, UiKit.toy(1.2))
-	p.add_child(l)
-	return p
+	header.add_child(UiKit.caption("Детская   /   Ночная смена", 16))
+	header.add_child(UiKit.title("Карта поломок", 54, UiKit.CREAM, 1.25, 3))
+	counters = HBoxContainer.new()
+	counters.add_theme_constant_override("separation", 24)
+	root.add_child(counters)
+	legend = HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 26)
+	root.add_child(legend)
 
 
 func _refresh_header() -> void:
-	for c in chips.get_children():
-		c.queue_free()
-	chips.add_child(_chip("★  %d / %d" % [Progress.total_stars(), TaskDefs.LIST.size() * 3], Color(1.0, 0.8, 0.3)))
-	chips.add_child(_chip("Починено  %d / %d" % [Progress.done_count(), TaskDefs.LIST.size()], Color(0.5, 0.95, 0.6)))
+	for row in [counters, legend]:
+		for c in row.get_children():
+			row.remove_child(c)
+			c.queue_free()
+	counters.add_child(UiKit.label("Починено  %d / %d" % [Progress.done_count(), TaskDefs.LIST.size()], 23, UiKit.CREAM, UiKit.toy(0.9)))
+	var score := Control.new()
+	score.custom_minimum_size = Vector2(115, 38)
+	score.draw.connect(func():
+		TaskIcons.draw_star(score, Vector2(15, 18), 14, true)
+		UiKit.draw_text(score, UiKit.toy(1.05), Vector2(38, 26), "%d / %d" % [Progress.total_stars(), TaskDefs.LIST.size() * 3], 23, UiKit.AMBER))
+	counters.add_child(score)
 	for tier in 3:
-		var open := Progress.tier_unlocked(tier)
-		var col: Color = TaskDefs.TIER_COLORS[tier] if open else Color(0.5, 0.45, 0.58)
-		chips.add_child(_chip(("● " if open else "× ") + TaskDefs.TIER_NAMES[tier] + ("" if open else " · закрыто"), col))
-
+		var open_tier := Progress.tier_unlocked(tier)
+		var col: Color = TaskDefs.TIER_COLORS[tier]
+		var dot := Control.new()
+		dot.custom_minimum_size = Vector2(20, 32)
+		dot.draw.connect(func():
+			if open_tier:
+				dot.draw_circle(Vector2(12, 16), 7.5, col, true, -1, true)
+			else:
+				TaskIcons.draw_lock(dot, Vector2(12, 16), 23, col))
+		var item := HBoxContainer.new()
+		item.add_theme_constant_override("separation", 10)
+		item.add_child(dot)
+		item.add_child(UiKit.label(["Лёгкие", "Средние", "Трудные"][tier], 20, UiKit.CREAM if open_tier else UiKit.DIM, UiKit.toy(0.65)))
+		legend.add_child(item)
 
 # ------------------------------------------------------------------ сама карта
 
@@ -191,88 +203,135 @@ func _build_view() -> void:
 
 
 func _layout() -> void:
-	var vs := root.get_viewport_rect().size
-	var top := 190.0
-	var bottom := vs.y - 70.0
-	var card_w := clampf(vs.x * 0.3, 420.0, 560.0)
-	var avail_w := vs.x - card_w - 64.0 - 56.0 - 48.0
-	var h := bottom - top
+	if not is_open or not is_instance_valid(card):
+		return
+	# Размеры в единицах canvas_items. На широких экранах контент остаётся единым разворотом.
+	var vs := root.size
+	var gap := 76.0
+	var card_w := 564.0
+	var h := minf(1000.0, minf(vs.y - 288.0, (vs.x - card_w - gap - 132.0) * ROOM_H / ROOM_W))
 	var w := h * ROOM_W / ROOM_H
-	if w > avail_w:
-		w = avail_w
-		h = w * ROOM_H / ROOM_W
-	view.position = Vector2(64.0 + (avail_w - w) * 0.5, top + (bottom - top - h) * 0.5)
-	view.size = Vector2(w, h)
-	card.size = Vector2(card_w, minf(vs.y - 120.0, 900.0))
-	_card_x = vs.x - card_w - 48.0
-	card.position = Vector2(_card_x, (vs.y - card.size.y) * 0.5 + 10.0)
-
+	var origin := ((vs - Vector2(w + gap + card_w, h + 220)) * 0.5).round()
+	header.position = origin
+	counters.position = origin + Vector2(w - counters.get_combined_minimum_size().x, 43)
+	view.position = origin + Vector2(0, 131)
+	view.size = Vector2(w, h).round()
+	legend.position = origin + Vector2(roundf((w - legend.get_combined_minimum_size().x) / 2.0), h + 155)
+	hint.position = origin + Vector2(0, h + 196)
+	hint.size = Vector2(w, 26)
+	_card_height = minf(h + 186, 992)
+	if _card_tween and _card_tween.is_running():
+		_card_tween.kill()
+		card.modulate.a = 1.0
+	_card_x = origin.x + view.size.x + gap
+	card.size = Vector2(card_w, _card_height)
+	card.position = Vector2(_card_x, roundf((vs.y - _card_height) * 0.5))
+	view.pivot_offset = view.size * 0.5
+	view.place_pins()
 
 # ------------------------------------------------------------------ карточка справа
 
 func _build_card() -> void:
 	card = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.085, 0.05, 0.16, 0.97), 30, 26.0, Color(1, 0.94, 0.86, 0.22), 3))
+	card.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.115, 0.075, 0.19, 1), 32, 32.0, Color(1, 0.94, 0.86, 0.23), 2))
 	root.add_child(card)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 14)
 	card.add_child(vb)
 	c_tier = UiKit.caption("Лёгкое", 16, TaskDefs.TIER_COLORS[0])
 	vb.add_child(c_tier)
-	c_title = UiKit.title("Пульт", 38, UiKit.CREAM, 1.4)
+	c_title = UiKit.label("Пульт", 39, UiKit.CREAM, UiKit.toy(1.25))
 	c_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(c_title)
-	c_topic = UiKit.label("Закон Ома", 19, UiKit.AMBER, UiKit.toy(1.0))
-	vb.add_child(c_topic)
+	c_topic = UiKit.label("Закон Ома", 21, UiKit.AMBER, UiKit.toy(1.0))
 	var photo_frame := PanelContainer.new()
-	photo_frame.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.04, 0.02, 0.08, 1.0), 20, 6.0, Color(1, 0.94, 0.86, 0.3), 3))
+	photo_frame.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.04, 0.02, 0.08, 1.0), 18, 5.0, Color(1, 0.94, 0.86, 0.25), 2))
 	vb.add_child(photo_frame)
 	c_photo = TextureRect.new()
 	c_photo.texture = pvp.get_texture()
 	c_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	c_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	c_photo.custom_minimum_size = Vector2(0, 230)
+	c_photo.custom_minimum_size = Vector2(0, 252)
+	c_photo.material = UiFx.shader_material("shader_type canvas_item;
+	void fragment(){
+		vec2 q = abs(UV - 0.5) * vec2(490.0, 252.0) - vec2(232.0, 113.0);
+		float edge = length(max(q,vec2(0.0)));
+		COLOR.a *= 1.0 - smoothstep(12.0, 13.0, edge);
+	}")
 	photo_frame.add_child(c_photo)
-	c_desc = UiKit.label("", 18, UiKit.DIM, UiKit.toy(0.5))
+	vb.add_child(c_topic)
+	c_desc = UiKit.label("", 21, UiKit.CREAM, UiKit.toy(0.3))
+	c_desc.add_theme_constant_override("line_spacing", 3)
 	c_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(c_desc)
-	c_stars = StarsRow.new()
-	c_stars.custom_minimum_size = Vector2(0, 64)
-	vb.add_child(c_stars)
-	c_crit = UiKit.label("", 16, UiKit.DIM, UiKit.toy(0.6))
-	c_crit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c_crit = UiKit.caption("Как получить звёзды", 15, UiKit.DIM)
 	vb.add_child(c_crit)
-	c_status = UiKit.label("", 17, UiKit.CREAM, UiKit.toy(1.0))
+	c_stars = StarsRow.new()
+	c_stars.custom_minimum_size = Vector2(0, 102)
+	vb.add_child(c_stars)
+	c_status = UiKit.label("", 19, UiKit.CREAM, UiKit.toy(0.75))
+
 	c_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(c_status)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(sp)
 	b_tp = _button("ТЕЛЕПОРТ", UiKit.AMBER, true)
-	b_tp.pressed.connect(func():
-		if selected != "" and b_tp.disabled == false:
-			Sfx.play("ui_select", -6.0)
-			var id := selected
-			close()
-			teleport_requested.emit(id))
+	b_tp.pressed.connect(_teleport)
 	vb.add_child(b_tp)
-	b_track = _button("ВЕСТИ МЕНЯ", Color(0.55, 0.8, 1.0), false)
-	b_track.pressed.connect(func():
-		if selected == "":
-			return
-		Sfx.play("ui_select", -8.0)
-		Progress.tracked = "" if Progress.tracked == selected else selected
-		track_requested.emit(Progress.tracked)
-		_fill_card())
+	b_track = _button("Отметить цель", Color(0.60, 0.84, 1.0), false)
+	b_track.pressed.connect(_track)
 	vb.add_child(b_track)
+	# У первой карточки Godot вычисляет переносы ещё до раскладки контейнера.
+	# Задаём реальную ширину текста сразу и пересчитываем высоту после сортировки.
+	for l: Label in [c_title, c_desc, c_status]:
+		l.custom_minimum_size.x = 500
+		l.size.x = 500
+	card.minimum_size_changed.connect(_fit_card)
+
+
+func _fit_card() -> void:
+	if is_open:
+		card.size.y = _card_height
+
+
+func _teleport() -> void:
+	if not is_open or _closing or not b_tp.visible or b_tp.disabled:
+		return
+	Sfx.play("ui_select", -6.0)
+	var id := selected
+	await close()
+	teleport_requested.emit(id)
+
+
+func _track() -> void:
+	if not is_open or _closing or not b_track.visible:
+		return
+	Sfx.play("ui_select", -8.0)
+	if not Progress.is_unlocked(selected):
+		select(_next_task())
+		return
+	Progress.tracked = "" if Progress.tracked == selected else selected
+	track_requested.emit(Progress.tracked)
+	_fill_card()
+
+
+func _next_task() -> String:
+	for t in TaskDefs.LIST:
+		if Progress.is_unlocked(t["id"]) and not Progress.is_done(t["id"]):
+			return t["id"]
+	return "camp"
+
 
 
 func _button(text: String, col: Color, primary: bool) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 62 if primary else 52)
-	b.add_theme_font_override("font", UiKit.toy(1.4, 2))
-	b.add_theme_font_size_override("font_size", 24 if primary else 19)
+	b.add_theme_font_override("font", UiKit.toy(1.1))
+	b.add_theme_font_size_override("font_size", 24 if primary else 22)
 	var fg := UiKit.PLUM if primary else UiKit.CREAM
 	b.add_theme_color_override("font_color", fg)
 	b.add_theme_color_override("font_hover_color", fg)
@@ -296,14 +355,18 @@ func _button(text: String, col: Color, primary: bool) -> Button:
 
 
 func select(id: String) -> void:
+	if _closing or (id != "camp" and TaskDefs.get_task(id).is_empty()):
+		return
 	selected = id
+	if _card_tween:
+		_card_tween.kill()
 	_fill_card()
 	_shoot_photo(id)
-	card.position.x = _card_x + 40.0
+	card.position.x = _card_x + 16.0
 	card.modulate.a = 0.0
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(card, "position:x", _card_x, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(card, "modulate:a", 1.0, 0.2)
+	_card_tween = create_tween().set_parallel(true)
+	_card_tween.tween_property(card, "position:x", _card_x, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_card_tween.tween_property(card, "modulate:a", 1.0, 0.15)
 
 
 func _fill_card() -> void:
@@ -315,10 +378,11 @@ func _fill_card() -> void:
 		c_topic.text = "Костёр, палатка и Дед Ом на связи"
 		c_desc.text = "Отсюда начинается ночная смена. Сюда можно вернуться в любой момент."
 		c_stars.visible = false
-		c_crit.text = ""
-		c_status.text = ""
+		c_crit.hide()
+		c_status.hide()
+		b_tp.show()
 		b_tp.disabled = false
-		b_tp.text = "ТЕЛЕПОРТ В ЛАГЕРЬ"
+		b_tp.text = "Вернуться в лагерь"
 		b_track.visible = false
 		return
 	var t := TaskDefs.get_task(id)
@@ -331,35 +395,37 @@ func _fill_card() -> void:
 	c_title.text = t["title"]
 	c_topic.text = str(t["topic"])
 	c_desc.text = t["desc"]
-	c_stars.visible = true
+	c_stars.show()
+	c_crit.show()
+	c_status.show()
 	c_stars.stars = stars
+	c_stars.goals = Progress.best_goals.get(id, [])
+	c_stars.par = Progress.fmt_time(float(t["par"]))
 	c_stars.queue_redraw()
-	var par := Progress.fmt_time(float(t["par"]))
-	c_crit.text = "★ починить   ★ без ошибок   ★ быстрее %s" % par
+	c_crit.text = "ЛУЧШИЙ РЕЗУЛЬТАТ" if done else "КАК ПОЛУЧИТЬ ЗВЁЗДЫ"
 	if done:
-		c_status.text = ("Лучшее время: %s" % Progress.fmt_time(float(Progress.best_time[id]))) if Progress.best_time.has(id) else "Починено!"
+		c_status.text = ("Починено   ·   Рекорд %s" % Progress.fmt_time(float(Progress.best_time[id]))) if Progress.best_time.has(id) else "Починено"
 		c_status.add_theme_color_override("font_color", Color(0.55, 0.95, 0.65))
 	elif unlocked:
-		c_status.text = "Сломано: %s" % t["broken"]
-		c_status.add_theme_color_override("font_color", UiKit.AMBER)
+		c_status.text = "Цель отмечена на карте" if Progress.tracked == id else "Телепорт откроется после ремонта"
+		c_status.add_theme_color_override("font_color", UiKit.AMBER if Progress.tracked == id else UiKit.DIM)
 	else:
-		var need: String = TaskDefs.TIER_NAMES[tier - 1].to_lower() if tier > 0 else ""
-		c_status.text = "Закрыто: сначала почини все %s поломки" % ("лёгкие" if need == "лёгкое" else "средние")
-		c_status.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+		c_status.text = "Сначала устрани все %s поломки" % ("лёгкие" if tier == 1 else "средние")
+		c_status.add_theme_color_override("font_color", Color(1.0, 0.68, 0.56))
 	b_tp.disabled = not done
-	b_tp.text = "ТЕЛЕПОРТ" if done else "ТЕЛЕПОРТ — ПОСЛЕ ПОЧИНКИ"
-	b_track.visible = unlocked
-	b_track.text = "ВЕДУ ТЕБЯ ТУДА ✓" if Progress.tracked == id else "ВЕСТИ МЕНЯ"
-
+	b_tp.visible = done
+	b_tp.text = "Телепортироваться"
+	b_track.show()
+	b_track.text = ("Снять отметку" if Progress.tracked == id else "Отметить цель") if unlocked else "К доступной поломке"
 
 ## Кадр для карточки: [расстояние, высота взгляда над прибором (доля «top»), угол сверху°, поворот°].
 const PHOTO := {
-	"remote": [30.0, 0.2, 32.0, 25.0], "flashlight": [30.0, 0.35, 14.0, 20.0], "nightlight": [30.0, 0.4, 24.0, 20.0],
-	"lamp": [92.0, 0.45, 12.0, -20.0], "speaker": [42.0, 0.45, 14.0, 15.0], "rc": [44.0, 0.25, 28.0, 25.0],
-	"console": [50.0, 0.2, 26.0, 15.0], "garland": [40.0, 0.4, 20.0, 15.0], "clock": [38.0, 0.45, 14.0, 15.0],
-	"camp": [46.0, 0.3, 24.0, 20.0],
+	"remote": [25.0, 0.22, 46.0, 47.0], "flashlight": [22.0, 0.28, 21.0, -68.0],
+	"nightlight": [21.0, 0.34, 23.0, 11.0], "lamp": [68.0, 0.43, 28.0, 35.0],
+	"speaker": [22.0, 0.30, 14.0, -26.0], "rc": [27.0, 0.28, 29.0, 20.0],
+	"console": [38.0, 0.14, 36.0, 19.0], "garland": [48.0, 0.34, 4.0, -24.0],
+	"clock": [19.0, 0.30, 15.0, -24.0], "camp": [32.0, 0.08, 38.0, -22.0],
 }
-
 
 func _shoot_photo(id: String) -> void:
 	var pos: Vector3
@@ -377,10 +443,22 @@ func _shoot_photo(id: String) -> void:
 	dir = dir.normalized() if dir.length() > 0.01 else Vector3(0, 0, 1)
 	dir = dir.rotated(Vector3.UP, deg_to_rad(float(p[3])))
 	var look := pos.lerp(top, float(p[1]))
+	if id == "lamp":
+		look = pos.lerp(world.room.v(world.room.mark("dev_lamp")["head"]), 0.54)
+	elif id == "garland":
+		# На подоконнике расположен только блок управления. Лампочки висят вверху окна.
+		look = world.room.to_global(Vector3(30, 210, -147.8))
+		dir = Vector3.BACK
+	elif id != "camp":
+		look.x = pos.x
+		look.z = pos.z
 	var el := deg_to_rad(float(p[2]))
 	var cp := look + dir * float(p[0]) * cos(el) + Vector3(0, float(p[0]) * sin(el), 0)
 	pcam.look_at_from_position(cp, look, Vector3.UP)
+	pcam.reset_physics_interpolation()
 	await get_tree().process_frame
+	if not is_open or selected != id:
+		return
 	pvp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -394,59 +472,55 @@ func open(focus := "") -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Sfx.play("notebook", -8.0)
-	_layout()
 	_refresh_header()
+	_layout()
 	render_snapshot()
 	root.modulate.a = 0.0
-	view.scale = Vector2(0.94, 0.94)
-	view.pivot_offset = view.size * 0.5
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(root, "modulate:a", 1.0, 0.22)
-	tw.tween_property(view, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var first := focus
-	if first == "":
-		first = Progress.tracked
-	if first == "":
-		for t in TaskDefs.LIST:
-			if Progress.is_unlocked(t["id"]) and not Progress.is_done(t["id"]):
-				first = t["id"]
-				break
-	if first == "":
-		first = "camp"
-	select(first)
+	view.scale = Vector2(0.98, 0.98)
+	_transition = create_tween().set_parallel(true)
+	_transition.tween_property(root, "modulate:a", 1.0, 0.18)
+	_transition.tween_property(view, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var first := focus if focus != "" else Progress.tracked
+	select(first if first == "camp" or not TaskDefs.get_task(first).is_empty() else _next_task())
 
 
 func close() -> void:
-	if not is_open:
+	if not is_open or _closing:
 		return
-	is_open = false
+	_closing = true
+	_transition.kill()
 	Sfx.play("ui_back", -10.0)
 	var tw := create_tween()
-	tw.tween_property(root, "modulate:a", 0.0, 0.16)
+	tw.tween_property(root, "modulate:a", 0.0, 0.14)
 	await tw.finished
 	visible = false
+	is_open = false
+	_closing = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
 
 
 func _input(event: InputEvent) -> void:
-	if not is_open:
+	if not is_open or _closing or event is InputEventMouse or not event.is_pressed() or event.is_echo():
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_M or event.physical_keycode == KEY_ESCAPE:
-			get_viewport().set_input_as_handled()
-			close()
-		elif event.physical_keycode == KEY_ENTER or event.physical_keycode == KEY_KP_ENTER:
-			get_viewport().set_input_as_handled()
-			if not b_tp.disabled:
-				b_tp.pressed.emit()
-
-
-func _process(_delta: float) -> void:
-	if is_open:
-		bg.material.set_shader_parameter("t", Time.get_ticks_msec() / 1000.0)
-
+	if event.is_action_pressed("map") or event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+		close()
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"):
+		var ids := TaskDefs.ids()
+		ids.append("camp")
+		var step := -1 if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up") else 1
+		select(ids[posmod(ids.find(selected) + step, ids.size())])
+	elif event.is_action_pressed("ui_accept"):
+		if b_tp.visible:
+			_teleport()
+		else:
+			_track()
+	elif event.is_action_pressed("interact"):
+		_track()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 # ================================================================== вид карты
 
@@ -456,32 +530,51 @@ class MapView extends Control:
 	var hover := ""
 	var _t := 0.0
 	var _hover_k := {}
+	var pins: Array = []
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		gui_input.connect(_on_input)
 
 	func _process(delta: float) -> void:
+		if not map.is_open:
+			return
 		_t += delta
 		for k in _hover_k.keys():
 			_hover_k[k] = move_toward(float(_hover_k[k]), 1.0 if k == hover or k == map.selected else 0.0, delta * 6.0)
 		queue_redraw()
 
-	func _pins() -> Array:
-		var out := []
+	# Развести метки по экрану, сохранив точную позицию прибора для выноски.
+	# Будильник и колонка стоят на одной полке на разных высотах.
+	func place_pins() -> void:
 		var w: Node = map.world
+		pins.clear()
+		hover = ""
 		if w == null:
-			return out
-		out.append({"id": "camp", "p": WorldMap.world_to_uv(w.room.mark_pos("camp")), "tier": -1, "state": "camp", "stars": 0})
-		for it: Dictionary in w.marker_points():
-			out.append({"id": it["id"], "p": WorldMap.world_to_uv(it["pos"]), "tier": it["tier"], "state": it["state"], "stars": it["stars"]})
-		return out
+			return
+		pins.append({"id": "camp", "pos": w.room.mark_pos("camp"), "tier": -1, "state": "camp", "stars": 0})
+		pins.append_array(w.marker_points())
+		for pin in pins:
+			pin.origin = WorldMap.world_to_uv(pin.pos) * size
+			pin.p = pin.origin.clamp(Vector2(50, 50), size - Vector2(50, 50))
+			_hover_k[pin.id] = 0.0
+		for pass_i in 12:
+			for i in pins.size():
+				for j in range(i):
+					var diff: Vector2 = pins[i].p - pins[j].p
+					var dist := diff.length()
+					if dist >= 96.0:
+						continue
+					var move := (diff.normalized() if dist > 0.01 else Vector2.UP) * ((96.0 - dist) * 0.5)
+					pins[i].p = (pins[i].p + move).clamp(Vector2(50, 50), size - Vector2(50, 50))
+					pins[j].p = (pins[j].p - move).clamp(Vector2(50, 50), size - Vector2(50, 50))
 
 	func _on_input(e: InputEvent) -> void:
 		if e is InputEventMouseMotion:
 			var h := _pick(e.position)
 			if h != hover:
 				hover = h
+				mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" else Control.CURSOR_ARROW
 				if h != "":
 					Sfx.play("ui_select", -24.0, 0.05, 1.7)
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -493,8 +586,8 @@ class MapView extends Control:
 	func _pick(p: Vector2) -> String:
 		var best := ""
 		var bd := 46.0
-		for pin in _pins():
-			var c: Vector2 = pin["p"] * size
+		for pin in pins:
+			var c: Vector2 = pin["p"]
 			var d := c.distance_to(p)
 			if d < bd:
 				bd = d
@@ -503,35 +596,36 @@ class MapView extends Control:
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
-		# рамка-наклейка
-		UiKit.round_rect(self, Rect2(r.position + Vector2(-14, -10), r.size + Vector2(28, 34)), 34, Color(0.03, 0.01, 0.07, 0.5))
-		UiKit.round_rect(self, Rect2(r.position - Vector2(14, 14), r.size + Vector2(28, 28)), 34, UiKit.PLUM)
-		UiKit.round_rect(self, Rect2(r.position - Vector2(9, 9), r.size + Vector2(18, 18)), 30, Color(1.0, 0.93, 0.8))
+		UiKit.round_rect(self, Rect2(Vector2(0, 7), size).grow(13), 22, Color(0.03, 0.01, 0.07, 0.65))
+		UiKit.round_rect(self, r.grow(12), 21, Color("53416d"))
+		UiKit.round_rect(self, r.grow(10), 20, UiKit.PLUM_DEEP)
 		if texture:
-			draw_texture_rect(texture, r, false)
-		# сетка-разметка поверх (как на плане)
-		var gc := Color(1, 1, 1, 0.05)
-		for i in range(1, 12):
-			var x := r.size.x * i / 12.0
-			draw_line(Vector2(x, 0), Vector2(x, r.size.y), gc, 1.0)
-		for i in range(1, 10):
-			var y := r.size.y * i / 10.0
-			draw_line(Vector2(0, y), Vector2(r.size.x, y), gc, 1.0)
-		# подписи сторон
-		var f := UiKit.toy(1.0, 2)
-		draw_string(f, Vector2(r.size.x * 0.5 - 40, 26), "ОКНО", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UiKit.CREAM, 0.6))
-		draw_string(f, Vector2(r.size.x * 0.5 - 70, r.size.y - 12), "ТЕЛЕВИЗОР · ДВЕРЬ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UiKit.CREAM, 0.6))
-		# метки
-		var pins := _pins()
+			draw_texture_rect(texture, r, false, Color(0.91, 0.90, 0.98))
+		# Углы чертежа, без подписей поверх светящихся стен.
+		for a: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+			var d := Vector2.ONE - a * 2
+			var at := a * size + d * 6
+			draw_polyline(PackedVector2Array([at + Vector2(0, d.y * 20), at, at + Vector2(d.x * 20, 0)]), UiKit.CREAM, 3.0, true)
 		for pin in pins:
-			if not _hover_k.has(pin["id"]):
-				_hover_k[pin["id"]] = 0.0
+			if pin.p.distance_to(pin.origin) > 32:
+				draw_line(pin.origin, pin.p, UiKit.PLUM, 5.0, true)
+				draw_line(pin.origin, pin.p, UiKit.CREAM, 2.0, true)
+				draw_circle(pin.origin, 4, UiKit.CREAM, true, -1, true)
 		for pin in pins:
 			_draw_pin(pin)
+
 		# кроха
 		var w: Node = map.world
 		if w:
 			var hp: Vector2 = WorldMap.world_to_uv(w.hero.global_position) * size
+			var label_pos := Vector2.INF
+			for delta: Vector2 in [Vector2(0, 32), Vector2(0, -32), Vector2(64, 0), Vector2(-64, 0), Vector2(0, 70), Vector2(0, -70), Vector2(0, -100), Vector2(0, 100)]:
+				var test := hp + delta
+				if not Rect2(50, 18, size.x - 100, size.y - 36).has_point(test):
+					continue
+				if pins.all(func(pin): return pin.p.distance_to(test) > 65.0):
+					label_pos = test
+					break
 			var yaw: float = w.hero.facing_yaw
 			var fwd := Vector2(sin(yaw), cos(yaw))
 			var col := UiKit.hero_tint()
@@ -541,19 +635,21 @@ class MapView extends Control:
 			var tri := PackedVector2Array([tip, hp - fwd * 9.0 + nrm * 11.0, hp - fwd * 4.0, hp - fwd * 9.0 - nrm * 11.0])
 			draw_colored_polygon(PackedVector2Array([tip + fwd * 3.0, hp - fwd * 12.0 + nrm * 14.0, hp - fwd * 12.0 - nrm * 14.0]), UiKit.PLUM)
 			draw_colored_polygon(tri, col)
+			if label_pos == Vector2.INF or label_pos.distance_to(hp) > 74:
+				return
 			var nm := Game.hero_name().to_upper()
 			var fs := 14
 			var tw := UiKit.toy(1.3).get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			UiKit.round_rect(self, Rect2(hp + Vector2(-tw * 0.5 - 8, 20), Vector2(tw + 16, 22)), 11, Color(UiKit.PLUM, 0.9))
-			draw_string(UiKit.toy(1.3), hp + Vector2(-tw * 0.5, 36), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.3))
+			UiKit.round_rect(self, Rect2(label_pos + Vector2(-tw * 0.5 - 8, -11), Vector2(tw + 16, 22)), 11, Color(UiKit.PLUM, 0.9))
+			draw_string(UiKit.toy(1.3), label_pos + Vector2(-tw * 0.5, 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.3))
 
 	func _draw_pin(pin: Dictionary) -> void:
-		var c: Vector2 = pin["p"] * size
+		var c: Vector2 = pin["p"]
 		var id: String = pin["id"]
 		var hk: float = _hover_k.get(id, 0.0)
 		var sel := id == map.selected
 		var state: String = pin["state"]
-		var r := 25.0 * (1.0 + 0.18 * hk)
+		var r := 26.0 * (1.0 + 0.1 * hk)
 		var tier: int = pin["tier"]
 		var col: Color
 		if state == "camp":
@@ -564,16 +660,16 @@ class MapView extends Control:
 			col = Color(0.4, 0.9, 0.62)
 		else:
 			col = TaskDefs.TIER_COLORS[tier]
-		if state == "open":
+		if state == "open" and (sel or Progress.tracked == id):
 			var k := fmod(_t * 0.7 + float(hash(id) % 10) * 0.1, 1.0)
-			draw_arc(c, r + 6.0 + k * 26.0, 0, TAU, 40, Color(col, 0.6 * (1.0 - k)), 3.0, true)
+			draw_arc(c, r + 6.0 + k * 11.0, 0, TAU, 40, Color(col, 0.6 * (1.0 - k)), 3.0, true)
 		if sel:
-			draw_arc(c, r + 11.0, _t * 1.6, _t * 1.6 + TAU * 0.8, 40, UiKit.CREAM, 4.0, true)
+			draw_arc(c, r + 10.0, 0, TAU, 40, UiKit.CREAM, 4.0, true)
 		draw_circle(c + Vector2(0, 5), r + 5.0, Color(0.03, 0.01, 0.07, 0.5))
 		draw_circle(c, r + 5.0, UiKit.PLUM)
 		draw_circle(c, r, col)
 		draw_circle(c + Vector2(0, r * 0.15), r * 0.84, col.darkened(0.12))
-		draw_circle(c + Vector2(-r * 0.34, -r * 0.38), r * 0.24, Color(1, 1, 1, 0.3))
+		draw_arc(c, r - 3, 3.6, 5.3, 20, Color(1, 1, 1, 0.35), 2.0, true)
 		if state == "locked":
 			TaskIcons.draw_lock(self, c, r * 1.1, Color(UiKit.CREAM, 0.85))
 		else:
@@ -587,16 +683,30 @@ class MapView extends Control:
 			for i in 3:
 				TaskIcons.draw_star(self, c + Vector2((i - 1) * 17.0, r + 6.0), 7.0, i < int(pin["stars"]))
 		if Progress.tracked == id:
-			draw_string(UiKit.toy(1.4), c + Vector2(r + 6, -r + 4), "➜", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiKit.CREAM)
+			var mark := c + Vector2(r, -r * 0.78)
+			draw_circle(mark, 12, UiKit.PLUM)
+			draw_circle(mark, 9, UiKit.AMBER)
+			draw_circle(mark, 4, UiKit.PLUM)
 
 
 # ================================================================== три звезды в карточке
 
 class StarsRow extends Control:
 	var stars := 0
+	var goals: Array = []
+	var par := ""
 
 	func _draw() -> void:
-		var r := minf(size.y * 0.42, 28.0)
+		var w := size.x / 3.0
+		UiKit.round_rect(self, Rect2(Vector2.ZERO, size), 18, Color("211631"))
 		for i in 3:
-			var c := Vector2(r * 1.4 + i * r * 2.7, size.y * 0.5)
-			TaskIcons.draw_star(self, c, r, i < stars, 1.0 if i < stars else 0.0)
+			var center := (i + 0.5) * w
+			if i > 0:
+				draw_line(Vector2(i * w, 17), Vector2(i * w, size.y - 17), UiKit.EDGE, 1.5)
+			var won: bool = goals[i] if goals.size() == 3 else i < stars
+			TaskIcons.draw_star(self, Vector2(center, 34), 21.0, won, 0.55 if won else 0.0)
+			var caption: String = ["Починить", "Без ошибок", "До " + par][i]
+			if stars == 2 and goals.is_empty():
+				# В старом сохранении неизвестно, какой бонус был получен.
+				caption = ["Починено", "2 из 3", "Цель  " + par][i]
+			draw_string(UiKit.toy(0.7), Vector2(i * w, 82), caption, HORIZONTAL_ALIGNMENT_CENTER, w, 18, UiKit.CREAM)

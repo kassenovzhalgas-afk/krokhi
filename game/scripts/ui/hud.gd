@@ -1,13 +1,11 @@
 class_name Hud
 extends CanvasLayer
-## Интерфейс эпизода — живой и мультяшный, как в больших приключениях (It Takes Two):
-##   слева сверху — живой 3D-портрет крохи в кольце из 4 сегментов (шаги ремонта) и имя-наклейка;
-##   справа сверху — задача-наклейка с «!» и расстоянием до цели; выполнена — галочка и салют искр;
-##   подсказка действия висит прямо над деталью в мире: круглая клавиша и плашка с хвостиком;
-##   реплики Деда Ома — крупными субтитрами внизу поверх мягкой тени, значок рации пульсирует;
-##   мультиметр — стрелочный прибор со стрелкой «с перелётом»; титр главы с прыгающими буквами;
-##   затемнение — шторка-диафрагма к герою, как в старых мультиках; финал — конфетти и итоги.
-## Плюс тетрадь с законом Ома, тосты и клавиши, которые «нажимаются» вместе с настоящими.
+## Интерфейс детской и девяти ремонтов. Уголки занимают постоянные подсказки,
+## центр экрана остаётся для действий, блокнота и измерений.
+
+const FieldNotes = preload("res://scripts/ui/field_notes.gd")
+const SURFACE := Color("201735f7")
+const RIM := Color("ab99c556")
 
 signal dialog_finished
 signal end_restart
@@ -40,6 +38,13 @@ var speaker: SpeakerBadge
 var fade_rect: ColorRect
 var flash_rect: ColorRect
 var notebook: Control
+var notes_page: FieldNotes
+var _notes_open := false
+var _notes_tw: Tween
+var _meter_tw: Tween
+var _dialog_tw: Tween
+var _chars := 0.0
+var _pad := false
 var meter: PanelContainer
 var meter_value: Label
 var meter_caption: Label
@@ -52,6 +57,7 @@ var chapter_line: Swoosh
 var chapter_sub: Label
 var toast: PanelContainer
 var toast_label: Label
+var toast_key: ToastKey
 var end_screen: Control
 var end_title: UiFx.WaveText
 var end_portrait: HeroPortrait
@@ -80,6 +86,7 @@ var _chars_per_sec := 48.0
 var _line_done_t := 0.0
 var _hold := 2.4
 var _task_tween: Tween
+var _chapter_tw: Tween
 var _game_alpha := 0.0
 var _dist_t := 0.0
 var _step := -1
@@ -107,12 +114,12 @@ func _ready() -> void:
 	_build_quest()
 	_build_hints()
 	_build_minimap()
-	_build_dialog()
 	_build_prompt()
 	_build_meter()
 	_build_toast()
-	_build_notebook()
 	_build_title()
+	_build_notebook()
+	_build_dialog()
 	_build_end()
 	flash_rect = ColorRect.new()
 	flash_rect.color = Color(1, 1, 1, 0)
@@ -151,6 +158,18 @@ func flash(col: Color, time := 0.4) -> void:
 ## «room» — детская: мини-карта комнаты, кольцо «починено N из 9», клавиша M.
 ## «episode» — внутри устройства: карта платы и шаги ремонта.
 func set_mode(m: String) -> void:
+	if mode != m:
+		reset_task()
+		hide_prompt()
+		if _notes_open:
+			show_notebook(false)
+		notebook_unlocked = false
+		if _meter_tw:
+			_meter_tw.kill()
+		meter.hide()
+		if _toast_tw:
+			_toast_tw.kill()
+		toast.hide()
 	mode = m
 	var room := m == "room"
 	minimap.visible = m == "episode"
@@ -190,6 +209,16 @@ func _anchor(c: Control, preset: int, off: Vector2, sz: Vector2) -> void:
 	c.offset_bottom = c.offset_top + sz.y
 	c.grow_horizontal = Control.GROW_DIRECTION_BEGIN if ax > 0.5 else Control.GROW_DIRECTION_END
 	c.grow_vertical = Control.GROW_DIRECTION_BEGIN if ay > 0.5 else Control.GROW_DIRECTION_END
+
+
+## Одна высота тени и целые отступы для всех панелей.
+static func surface(radius := 20, pad := 20.0) -> StyleBoxFlat:
+	var st := UiKit.sticker(SURFACE, radius, pad, RIM, 2)
+	st.content_margin_top = roundf(pad * 0.75)
+	st.content_margin_bottom = st.content_margin_top
+	st.shadow_offset = Vector2(0, 5)
+	st.shadow_color = Color("13082270")
+	return st
 
 
 func _outlined(l: Label, px := 6) -> Label:
@@ -257,16 +286,16 @@ func _build_player() -> void:
 	portrait.position = Vector2(26, 26)
 	portrait.size = Vector2(116, 116)
 	card.add_child(portrait)
-	name_label = UiKit.title(Game.hero_name().to_upper(), 44, UiKit.hero_tint().lightened(0.12), 1.55)
+	name_label = UiKit.title(Game.hero_name().to_upper(), 42, UiKit.hero_tint().lightened(0.18), 1.3, 7)
 	name_label.name = "HeroName"
-	name_label.position = Vector2(176, 18)
+	name_label.position = Vector2(180, 24)
 	card.add_child(name_label)
 	Game.hero_changed.connect(func():
 		name_label.text = Game.hero_name().to_upper()
-		name_label.add_theme_color_override("font_color", UiKit.hero_tint().lightened(0.12)))
+		name_label.add_theme_color_override("font_color", UiKit.hero_tint().lightened(0.18)))
 	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.09, 0.055, 0.16, 0.9), 16, 14.0, Color(1, 0.94, 0.86, 0.2), 2))
-	pill.position = Vector2(180, 92)
+	pill.add_theme_stylebox_override("panel", surface(15, 14.0))
+	pill.position = Vector2(180, 90)
 	step_label = UiKit.caption("Шаг 1 / 4 · Провод", 15, UiKit.CREAM)
 	pill.add_child(step_label)
 	card.add_child(pill)
@@ -280,161 +309,191 @@ func express(kind: String, sec := 1.6) -> void:
 # ================================================================== задача
 
 class QuestIcon extends Control:
-	var done := 0.0
-	var _t := 0.0
-
-	func _process(delta: float) -> void:
-		_t += delta
-		queue_redraw()
+	## Светящийся контакт с миниатюрным ключом, в цвет текущей цели.
+	var pulse := 0.0:
+		set(value):
+			pulse = value
+			queue_redraw()
 
 	func _draw() -> void:
-		var bob := sin(_t * 3.0) * 2.5 * (1.0 - done)
-		var s := 1.0 + 0.25 * sin(done * PI)
-		draw_set_transform(size * 0.5 + Vector2(0, bob), sin(_t * 2.0) * 0.08 * (1.0 - done), Vector2(s, s))
-		UiKit.draw_quest_mark(self, Vector2.ZERO, 19.0, done)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var c := size * 0.5
+		var ink := UiKit.AMBER.lerp(UiKit.GREEN, pulse)
+		draw_circle(c, 15 + pulse * 3, Color(ink, 0.18), true, -1, true)
+		draw_circle(c, 12.5, ink, true, -1, true)
+		UiKit.draw_wrench(self, c, 15.0, UiKit.PLUM_DEEP)
+
+
+class ContactLine extends Control:
+	func _draw() -> void:
+		var ink := Color("c4add45c")
+		var y := roundf(size.y * 0.5)
+		draw_line(Vector2(0, y), Vector2(size.x - 5, y), ink, 2.0)
+		draw_arc(Vector2(size.x - 3, y), 3, 0, TAU, 16, ink, 2.0, true)
 
 
 func _build_quest() -> void:
 	quest_panel = PanelContainer.new()
-	quest_panel.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.09, 0.055, 0.16, 0.9), 26, 22.0))
-	quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(quest_panel, Control.PRESET_TOP_RIGHT, Vector2(-30, 26), Vector2(480, 0))
+	quest_panel.add_theme_stylebox_override("panel", surface())
+	_anchor(quest_panel, Control.PRESET_TOP_RIGHT, Vector2(-32, 28), Vector2(488, 0))
 	quest_panel.modulate.a = 0.0
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 16)
-	quest_icon = QuestIcon.new()
-	quest_icon.custom_minimum_size = Vector2(48, 52)
-	quest_icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", 5)
 	var top := HBoxContainer.new()
-	quest_caption = UiKit.caption("Задача", 15)
-	quest_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	quest_dist = UiKit.label("", 16, UiKit.DIM, UiKit.toy(0.7))
-	top.add_child(quest_caption)
-	top.add_child(quest_dist)
-	task_label = UiKit.label("", 24, UiKit.CREAM, UiKit.toy(0.6))
+	top.add_theme_constant_override("separation", 12)
+	quest_icon = QuestIcon.new()
+	quest_icon.custom_minimum_size = Vector2(30, 30)
+	quest_caption = UiKit.caption("Задача", 16)
+	var trace := ContactLine.new()
+	trace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quest_dist = UiKit.label("", 18, UiKit.DIM, UiKit.toy(0.8))
+	for child in [quest_icon, quest_caption, trace, quest_dist]:
+		top.add_child(child)
+	task_label = UiKit.label("", 25, UiKit.CREAM, UiKit.toy(0.7))
 	task_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	task_label.custom_minimum_size = Vector2(370, 0)
+	task_label.add_theme_constant_override("line_spacing", -3)
+	task_label.custom_minimum_size = Vector2(448, 0)
 	v.add_child(top)
 	v.add_child(task_label)
-	h.add_child(quest_icon)
-	h.add_child(v)
-	quest_panel.add_child(h)
+	quest_panel.add_child(v)
 	game_ui.add_child(quest_panel)
+
+
+## Учитываем настоящие ширины букв. Короткие предлоги остаются при своём слове.
+static func _balanced(text: String, face: Font, fs: int, limit: float) -> String:
+	var lines := PackedStringArray()
+	for raw in text.split("\n"):
+		var line := raw.strip_edges()
+		for prep in ["в", "и", "к", "у", "с", "на", "из", "за", "от", "по", "для", "или", "—"]:
+			line = line.replace(" " + prep + " ", " " + prep + " ")
+		if UiKit.text_width(face, line, fs) > limit:
+			var best := -1
+			var diff := INF
+			for i in line.length():
+				if line[i] != " ":
+					continue
+				var a := UiKit.text_width(face, line.left(i), fs)
+				var b := UiKit.text_width(face, line.substr(i + 1), fs)
+				if maxf(a, b) <= limit and absf(a - b) < diff:
+					best = i
+					diff = absf(a - b)
+			if best > 0:
+				line = line.left(best) + "\n" + line.substr(best + 1)
+		lines.append(line)
+	return "\n".join(lines)
 
 
 func current_task() -> String:
 	return _task
 
 
-## Убрать задачу без анимации «ГОТОВО!» (вход в другое устройство).
 func reset_task() -> void:
 	if _task_tween:
 		_task_tween.kill()
 	_task = ""
 	task_label.text = ""
+	quest_dist.text = ""
 	quest_panel.modulate.a = 0.0
+	quest_panel.scale = Vector2.ONE
 
 
 func set_task(text: String) -> void:
+	if _task == text:
+		return
 	_task = text
 	if _task_tween:
 		_task_tween.kill()
 	_task_tween = create_tween()
-	if quest_panel.modulate.a > 0.01 and task_label.text != "":
-		quest_caption.text = "ГОТОВО!"
+	if text.is_empty():
+		quest_caption.text = "ГОТОВО"
 		quest_caption.add_theme_color_override("font_color", UiKit.GREEN)
-		Sfx.play("ui_select", -8.0, 0.0, 1.3)
-		UiFx.burst(root, quest_icon.global_position + quest_icon.size * 0.5, UiKit.GREEN, 26)
-		_task_tween.tween_property(quest_icon, "done", 1.0, 0.3)
-		quest_panel.pivot_offset = Vector2(quest_panel.size.x, 0)
-		_task_tween.parallel().tween_property(quest_panel, "scale", Vector2(1.06, 1.06), 0.15)
-		_task_tween.tween_property(quest_panel, "scale", Vector2.ONE, 0.2)
-		_task_tween.tween_property(quest_panel, "modulate:a", 0.0, 0.3).set_delay(0.45)
-		_task_tween.parallel().tween_property(quest_panel, "position:x", quest_panel.position.x + 60.0, 0.3).set_delay(0.45)
-	var x0 := root.get_viewport_rect().size.x - 30.0 - maxf(quest_panel.size.x, 480.0)
-	_task_tween.tween_callback(func():
-		quest_caption.text = "ЗАДАЧА"
-		quest_caption.add_theme_color_override("font_color", UiKit.AMBER)
-		quest_icon.done = 0.0
-		task_label.text = text
-		quest_panel.reset_size()
-		quest_panel.pivot_offset = Vector2(quest_panel.size.x, 0)
-		quest_panel.scale = Vector2(0.9, 0.9)
-		quest_panel.position.x = x0 + 70.0)
-	_task_tween.tween_property(quest_panel, "modulate:a", 1.0 if text != "" else 0.0, 0.3)
-	_task_tween.parallel().tween_property(quest_panel, "position:x", x0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_task_tween.parallel().tween_property(quest_panel, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		quest_dist.text = ""
+		quest_icon.pulse = 1.0
+		UiFx.burst(root, quest_icon.global_position + quest_icon.size * 0.5, UiKit.GREEN, 18)
+		_task_tween.tween_property(quest_panel, "modulate:a", 0.0, 0.2).set_delay(0.45)
+		return
+	# Смена цели на карте и повторная попытка — не сигнал о выполнении задания.
+	quest_caption.text = "ЗАДАЧА"
+	quest_caption.add_theme_color_override("font_color", UiKit.AMBER)
+	quest_icon.pulse = 0.0
+	_dist_t = 0.0
+	task_label.text = _balanced(text, task_label.get_theme_font("font"), 25, 446)
+	quest_panel.reset_size()
+	quest_panel.pivot_offset = Vector2(quest_panel.size.x, 0)
+	quest_panel.scale = Vector2(0.965, 0.965)
+	quest_panel.modulate.a = minf(0.65, quest_panel.modulate.a)
+	_task_tween.tween_property(quest_panel, "modulate:a", 1.0, 0.17)
+	_task_tween.parallel().tween_property(quest_panel, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 # ================================================================== клавиши
 
 class KeyHints extends Control:
-	## Колонка подсказок: настоящие кейкапы, которые нажимаются вместе с клавишами игрока.
 	const ACT := {"W": "move_forward", "A": "move_left", "S": "move_back", "D": "move_right",
 		"ПРОБЕЛ": "jump", "E": "interact", "Q": "drop", "TAB": "notebook", "ESC": "pause", "H": "hint", "M": "map"}
+	const PAD := {"W": "L", "ПРОБЕЛ": "A", "E": "X", "Q": "B", "TAB": "BACK", "ESC": "START",
+		"H": "Y", "M": "RB", "~wheel": "↑ ↓"}
 	var rows: Array = []
+	var pad := false
 	var _press := {}
 
 	func _process(delta: float) -> void:
+		var dirty := false
 		for k in ACT:
 			var on := Input.is_action_pressed(ACT[k])
-			_press[k] = move_toward(float(_press.get(k, 0.0)), 1.0 if on else 0.0, delta * (14.0 if on else 6.0))
-		queue_redraw()
+			var old: float = _press.get(k, 0.0)
+			_press[k] = move_toward(old, 1.0 if on else 0.0, delta * (14.0 if on else 6.0))
+			if old != _press[k]:
+				dirty = true
+		if dirty:
+			queue_redraw()
 
 	func _draw() -> void:
 		var y := 0.0
-		var f := UiKit.toy(0.6)
+		var f := UiKit.toy(0.7)
 		for row in rows:
-			var x := 0.0
-			for k in row[0]:
-				if k == "~wheel":
-					_draw_mouse(Vector2(x, y))
-					x += 30.0
+			var edge := 66.0 if pad else 150.0
+			var x := edge
+			var keys: Array = row[0]
+			for i in range(keys.size() - 1, -1, -1):
+				var key: String = keys[i]
+				if key == "~wheel" and not pad:
+					_draw_mouse(Vector2(x - 24, y))
 					continue
-				var w := UiKit.key_width(k, 14)
-				var p: float = _press.get(k, 0.0)
-				UiKit.draw_key(self, Rect2(Vector2(x, y), Vector2(w, 34)), k, 14, p, p)
-				x += w + 5.0
-			UiKit.draw_text(self, f, Vector2(x + 9.0, y + 24.0), row[1], 19, Color(UiKit.CREAM, 0.92), 6, UiKit.PLUM)
-			y += 44.0
+				var glyph: String = PAD.get(key, key) if pad else key
+				var w := UiKit.key_width(glyph, 14)
+				var p: float = _press.get(key, 0.0)
+				x -= w
+				UiKit.draw_key(self, Rect2(x, y, w, 33), glyph, 14, p, p)
+				x -= 5
+			UiKit.draw_text(self, f, Vector2(edge + 14, y + (14 if row.size() > 2 else 23)), row[1], 19, UiKit.CREAM, 5)
+			if row.size() > 2:
+				UiKit.draw_text(self, f, Vector2(edge + 14, y + 34), row[2], 16, UiKit.CREAM, 5)
+				y += 8
+			y += 42
 
 	func _draw_mouse(p: Vector2) -> void:
-		## Значок мыши с подсвеченным колёсиком — как в подсказках больших игр.
-		var b := Rect2(p + Vector2(1, 0), Vector2(22, 34))
-		UiKit.round_rect(self, Rect2(b.position + Vector2(-2, 1), b.size + Vector2(4, 3)), 12, Color(UiKit.PLUM, 0.85))
-		UiKit.round_rect(self, Rect2(b.position + Vector2(0, 3), b.size - Vector2(0, 3)), 11, UiKit.KEY_SIDE)
-		UiKit.round_rect(self, Rect2(b.position, b.size - Vector2(0, 4)), 11, UiKit.KEY_TOP)
-		draw_line(b.position + Vector2(3, 14), b.position + Vector2(19, 14), Color(UiKit.KEY_SIDE, 0.7), 1.2)
-		draw_line(b.position + Vector2(11, 2), b.position + Vector2(11, 14), Color(UiKit.KEY_SIDE, 0.7), 1.2)
-		UiKit.round_rect(self, Rect2(b.position + Vector2(8.5, 4), Vector2(5, 9)), 3, UiKit.hero_tint())
+		UiKit.round_rect(self, Rect2(p - Vector2(2, 2), Vector2(28, 38)), 14, UiKit.PLUM)
+		UiKit.round_rect(self, Rect2(p, Vector2(24, 34)), 12, UiKit.KEY_SIDE)
+		UiKit.round_rect(self, Rect2(p, Vector2(24, 30)), 12, UiKit.KEY_TOP)
+		draw_line(p + Vector2(1, 14), p + Vector2(23, 14), UiKit.KEY_SIDE, 1.4)
+		draw_line(p + Vector2(12, 2), p + Vector2(12, 14), UiKit.KEY_SIDE, 1.4)
+		UiKit.round_rect(self, Rect2(p + Vector2(9, 4), Vector2(6, 10)), 3, UiKit.hero_tint())
 
 
 func _build_hints() -> void:
 	hints = KeyHints.new()
-	hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(34, -26), Vector2(380, 222))
+	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(30, -26), Vector2(340, 260))
 	_refresh_hints()
 	game_ui.add_child(hints)
 
 
 func _refresh_hints() -> void:
-	if mode == "room":
-		hints.rows = [[["W", "A", "S", "D"], "идти"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"],
-			[["M"], "карта поломок"], [["ESC"], "пауза"]]
-		hints.queue_redraw()
-		return
-	if mode == "device":
-		hints.rows = [[["W", "A", "S", "D"], "идти"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"],
-			[["H"], "подсказка"], [["ESC"], "пауза"]]
-		hints.queue_redraw()
-		return
-	var rows := [[["W", "A", "S", "D"], "идти"], [["~wheel"], "колёсико — камера ближе"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"]]
-	rows.append([["TAB"], "тетрадь"] if notebook_unlocked else [["ESC"], "пауза"])
+	var rows := [[["W"] if _pad else ["W", "A", "S", "D"], "Левый стик" if _pad else "Движение"],
+		[["ПРОБЕЛ"], "Прыжок", "Ещё раз в воздухе"], [["E"], "Действие"], [["~wheel"], "Ближе / дальше"]]
+	rows.append([["M"], "Карта"] if mode == "room" else [["H"], "Подсказка"])
+	rows.append([["TAB"], "Тетрадь"] if mode == "episode" and notebook_unlocked else [["ESC"], "Пауза"])
 	hints.rows = rows
+	hints.pad = _pad
 	hints.queue_redraw()
 
 
@@ -462,80 +521,110 @@ func _build_minimap() -> void:
 # ================================================================== подсказка действия (в мире)
 
 class PromptBubble extends Control:
-	## «E  Взять провод» висит прямо над деталью: круглая клавиша-наклейка с пульсирующим
-	## кольцом и плашка с хвостиком вниз. Выпрыгивает на пружинке и мягко следует за целью.
-	const R := 27.0
+	## Якорь подсказки — центр, выноска следует за предметом даже у края экрана.
 	var key := "E"
 	var text := ""
 	var world: Variant = null
 	var goal := 0.0
 	var k := 0.0
-	var kv := 0.0
 	var pos := Vector2.ZERO
 	var has_pos := false
 	var anchored := false
 	var hud: Node
 	var _t := 0.0
+	var _glyph := ""
+	var _line := ""
+	var _detail := ""
+	var _key_w := 0.0
+	var _box := Vector2.ZERO
+	var _tail := 0.0
 
-	func _width() -> float:
-		return R + R * 0.6 + 26.0 + UiKit.text_width(UiKit.toy(0.9), text, 25) + 28.0
+	func layout(pad: bool) -> void:
+		_glyph = KeyHints.PAD.get(key, key) if pad else key
+		_line = text
+		_detail = ""
+		var bands := text.find("  (")
+		var second := text.find("   ·   ")
+		if bands > 0 and " · " in text:
+			_line = text.left(bands)
+			_detail = text.substr(bands + 3).trim_suffix(")")
+		elif second > 0:
+			_line = text.left(second)
+			_detail = text.substr(second + 7)
+			if pad:
+				_detail = _detail.replace("ПРОБЕЛ", "A")
+		_key_w = maxf(40, UiKit.key_width(_glyph, 21))
+		var tw := maxf(UiKit.text_width(UiKit.toy(0.9), _line, 24), UiKit.text_width(UiKit.toy(0.6), _detail, 18))
+		_box = Vector2(_key_w + tw + 46.0, 60 if _detail.is_empty() else 80).ceil()
 
 	func _process(delta: float) -> void:
+		if goal <= 0.0 and k == 0.0:
+			return
 		_t += delta
-		kv += (goal - k) * 320.0 * delta
-		kv *= exp(-17.0 * delta)
-		k += kv * delta
-		if goal <= 0.0 and k < 0.03:
-			if k != 0.0:
-				queue_redraw()
-			k = 0.0
-			kv = 0.0
+		k = move_toward(k, goal, delta * (6.0 if goal > k else 9.0))
+		if k == 0.0:
 			has_pos = false
-		if k <= 0.0:
+			queue_redraw()
 			return
 		var vs := get_viewport_rect().size
-		var target := Vector2(vs.x * 0.5, vs.y - 300.0)
+		var target := Vector2(vs.x * 0.5, vs.y - 344.0)
 		var cam := get_viewport().get_camera_3d()
-		# у предмета — чуть над ним; без предмета — над головой героя
 		var w3: Variant = null
 		if world is Vector3:
 			w3 = (world as Vector3) + Vector3.UP * 1.5
 		elif hud and hud.hero:
-			w3 = (hud.hero as Node3D).global_position + Vector3.UP * 3.5
+			w3 = (hud.hero as Node3D).get_global_transform_interpolated().origin + Vector3.UP * 3.5
 		anchored = false
-		if w3 is Vector3 and cam:
-			var p: Vector3 = w3
-			if not cam.is_position_behind(p):
-				target = cam.unproject_position(p)
-				anchored = true
-		var w := _width()
-		target.x -= w * 0.5 - R
-		target.x = clampf(target.x, R + 24.0, vs.x - w + R - 24.0)
-		target.y = clampf(target.y, 150.0, vs.y - 170.0)
-		if not has_pos:
-			pos = target
-			has_pos = true
-		else:
-			pos = pos.lerp(target, 1.0 - exp(-16.0 * delta))
+		if w3 is Vector3 and cam and not cam.is_position_behind(w3):
+			target = cam.unproject_position(w3)
+			target.y -= _box.y * 0.5 + 22.0
+			anchored = true
+		var margin := _box.x * 0.5 + 24.0
+		var cx := clampf(target.x, margin, vs.x - margin)
+		_tail = clampf(target.x - cx, -_box.x * 0.5 + 36.0, _box.x * 0.5 - 36.0)
+		target.x = cx
+		var top := 108.0
+		var bottom := vs.y - 120.0
+		if hud:
+			if cx + margin > hud.quest_panel.position.x:
+				top = maxf(top, hud.quest_panel.get_rect().end.y + 62.0)
+			if cx - margin < 530.0:
+				top = maxf(top, 244.0)
+			if cx - margin < 400 or cx + margin > vs.x - 335:
+				bottom = vs.y - 376.0
+			if hud.dialog_active:
+				bottom = minf(bottom, hud.dialog_box.position.y - 74.0)
+			for overlay: Control in [hud.toast, hud.meter]:
+				if overlay.visible and overlay.modulate.a > 0.05 and absf(cx - vs.x * 0.5) < margin + overlay.size.x * 0.5:
+					top = maxf(top, overlay.position.y + overlay.size.y + 58.0)
+			visible = not hud.notebook.visible and not hud.end_screen.visible
+		target.y = clampf(target.y, top, maxf(top, bottom))
+		pos = pos.lerp(target, 1.0 - exp(-20.0 * delta)) if has_pos else target
+		has_pos = true
 		queue_redraw()
 
 	func _draw() -> void:
 		if k <= 0.01 or text == "":
 			return
-		var f := UiKit.toy(0.9)
-		var tw := UiKit.text_width(f, text, 25)
-		var s := maxf(0.0, k)
-		var bob := sin(_t * 3.4) * 3.0
-		draw_set_transform(pos + Vector2(0, bob), 0.0, Vector2(s, s))
-		var pill := Rect2(Vector2(R * 0.6, -23.0), Vector2(tw + R + 30.0, 46.0))
+		var s := lerpf(0.84, 1.0, 1.0 - pow(1.0 - k, 3.0))
+		var offset := Vector2(0.0, 1.8 * sin(_t * 2.6) + 10.0 * (1.0 - k))
+		draw_set_transform((pos + offset).round(), 0.0, Vector2(s, s))
+		modulate.a = k
+		var pill := Rect2(-(_box * 0.5).round(), _box)
+		var accent := UiKit.AMBER if key == "!" else UiKit.hero_tint()
 		if anchored:
-			var cx := (pill.end.x - R) * 0.5
-			var tail := PackedVector2Array([Vector2(cx - 13, 20), Vector2(cx + 13, 20), Vector2(cx, 40)])
-			draw_colored_polygon(PackedVector2Array([Vector2(cx - 17, 18), Vector2(cx + 17, 18), Vector2(cx, 45)]), UiKit.PLUM)
-			draw_colored_polygon(tail, Color(0.1, 0.06, 0.18))
-		UiKit.draw_pill(self, pill, Color(0.1, 0.06, 0.18, 0.96), UiKit.PLUM, 3.0, 6.0)
-		UiKit.draw_text(self, f, Vector2(R + 16.0, 9.0), text, 25, UiKit.CREAM)
-		UiKit.draw_round_key(self, Vector2.ZERO, R, key, fmod(_t * 1.1, 1.0), UiKit.hero_tint())
+			var tip := Vector2(roundf(_tail), pill.end.y)
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(-11, 4), tip + Vector2(11, 4), tip + Vector2(0, 16)]), UiKit.PLUM)
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(-10, 3), tip + Vector2(10, 3), tip + Vector2(0, 13)]), accent)
+		UiKit.round_rect(self, Rect2(pill.position + Vector2(0, 5), pill.size), 21, Color("13092285"))
+		UiKit.round_rect(self, pill, 21, accent.lerp(Color("5c4578"), 0.55))
+		UiKit.round_rect(self, pill.grow(-2), 19, Hud.SURFACE)
+		var x := pill.position.x + 12
+		UiKit.draw_key(self, Rect2(x, -20, _key_w, 40), _glyph, 21)
+		x += _key_w + 13
+		UiKit.draw_text(self, UiKit.toy(0.9), Vector2(x, 8 if _detail.is_empty() else -4), _line, 24, UiKit.CREAM)
+		if not _detail.is_empty():
+			UiKit.draw_text(self, UiKit.toy(0.6), Vector2(x, 21), _detail, 18, UiKit.DIM)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -553,13 +642,13 @@ func show_prompt(key: String, text: String, pos: Variant = null) -> void:
 		return
 	if prompt.goal < 0.5:
 		prompt.k = 0.0
-		prompt.kv = 0.0
 		prompt.has_pos = false
 		Sfx.play("ui_select", -22.0, 0.05, 1.6)
 	else:
-		prompt.kv += 3.0
+		prompt.k = minf(prompt.k, 0.85)
 	prompt.key = key
 	prompt.text = text
+	prompt.layout(_pad)
 	prompt.goal = 1.0
 
 
@@ -580,7 +669,7 @@ class SpeakerBadge extends Control:
 
 	func _draw() -> void:
 		var r := minf(size.x, size.y) * 0.5 - 10.0
-		var c := size * 0.5 + Vector2(0, -absf(sin(_t * 14.0)) * 4.0 * clampf(talk, 0.0, 1.0))
+		var c := size * 0.5 + Vector2(0, -absf(sin(_t * 7.0)) * 2.0 * clampf(talk, 0.0, 1.0))
 		draw_circle(c, r + 10.0 + 4.0 * talk, Color(UiKit.AMBER, 0.12 + 0.12 * talk))
 		draw_circle(c + Vector2(0, 5), r + 4.0, Color(0.03, 0.01, 0.07, 0.45))
 		draw_circle(c, r + 4.0, UiKit.PLUM)
@@ -620,17 +709,17 @@ func _build_dialog() -> void:
 	dialog_box.anchor_right = 0.5
 	dialog_box.anchor_top = 1.0
 	dialog_box.anchor_bottom = 1.0
-	dialog_box.offset_left = -660
-	dialog_box.offset_right = 660
-	dialog_box.offset_bottom = -54
-	dialog_box.offset_top = -54 - 150
+	dialog_box.offset_left = -588
+	dialog_box.offset_right = 588
+	dialog_box.offset_bottom = -44
+	dialog_box.offset_top = -44 - 132
 	dialog_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dialog_box.add_theme_constant_override("separation", 24)
 	dialog_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dialog_box.modulate.a = 0.0
 	speaker = SpeakerBadge.new()
-	speaker.custom_minimum_size = Vector2(118, 118)
-	speaker.size_flags_vertical = Control.SIZE_SHRINK_END
+	speaker.custom_minimum_size = Vector2(96, 96)
+	speaker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_END
@@ -656,27 +745,29 @@ func _build_dialog() -> void:
 	name_row.add_child(dialog_via)
 	dialog_text = RichTextLabel.new()
 	dialog_text.bbcode_enabled = true
+	dialog_text.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	dialog_text.fit_content = true
 	dialog_text.scroll_active = false
 	dialog_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dialog_text.add_theme_font_override("normal_font", UiKit.toy(0.75))
 	dialog_text.add_theme_font_override("bold_font", UiKit.toy(1.5))
-	dialog_text.add_theme_font_size_override("normal_font_size", 31)
-	dialog_text.add_theme_font_size_override("bold_font_size", 31)
+	dialog_text.add_theme_font_size_override("normal_font_size", 29)
+	dialog_text.add_theme_font_size_override("bold_font_size", 29)
 	dialog_text.add_theme_color_override("default_color", UiKit.CREAM)
 	dialog_text.add_theme_color_override("font_outline_color", UiKit.PLUM)
-	dialog_text.add_theme_constant_override("outline_size", 9)
+	dialog_text.add_theme_constant_override("outline_size", 6)
 	dialog_text.add_theme_color_override("font_shadow_color", Color(0.03, 0.01, 0.07, 0.5))
 	dialog_text.add_theme_constant_override("shadow_offset_y", 3)
 	dialog_text.add_theme_constant_override("shadow_offset_x", 0)
 	dialog_text.add_theme_constant_override("line_separation", 2)
-	dialog_text.custom_minimum_size = Vector2(1100, 44)
-	dialog_next = _outlined(UiKit.label("ENTER  ▸", 18, UiKit.AMBER, UiKit.toy(1.1, 2)), 6)
+	dialog_text.custom_minimum_size = Vector2(0, 42)
+	dialog_next = _outlined(UiKit.label("Enter  ·  Дальше", 18, UiKit.AMBER, UiKit.toy(0.85)), 5)
+	dialog_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dialog_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	dialog_next.modulate.a = 0.0
 	v.add_child(name_row)
 	v.add_child(dialog_text)
-	v.add_child(dialog_next)
+	name_row.add_child(dialog_next)
 	dialog_box.add_child(speaker)
 	dialog_box.add_child(v)
 	root.add_child(dialog_box)
@@ -706,6 +797,7 @@ func _next_line() -> void:
 	dialog_name.text = parts[0].strip_edges().to_upper()
 	dialog_via.text = parts[1].strip_edges() if parts.size() > 1 else ""
 	dialog_text.text = item[1]
+	_chars = 0.0
 	dialog_text.visible_characters = 0
 	dialog_next.modulate.a = 0.0
 	_line_done_t = -1.0
@@ -713,7 +805,10 @@ func _next_line() -> void:
 	Sfx.play("radio", -14.0 if dialog_active else -6.0, 0.03)
 	if not dialog_active:
 		dialog_active = true
+		if _dialog_tw:
+			_dialog_tw.kill()
 		var tw := create_tween()
+		_dialog_tw = tw
 		dialog_box.pivot_offset = Vector2(dialog_box.size.x * 0.5, dialog_box.size.y)
 		dialog_box.scale = Vector2(0.94, 0.94)
 		tw.tween_property(dialog_box, "modulate:a", 1.0, 0.25)
@@ -727,7 +822,10 @@ func _close_dialog() -> void:
 	if not dialog_active:
 		return
 	dialog_active = false
+	if _dialog_tw:
+		_dialog_tw.kill()
 	var tw := create_tween()
+	_dialog_tw = tw
 	tw.tween_property(dialog_box, "modulate:a", 0.0, 0.25)
 	tw.parallel().tween_property(dialog_shade, "modulate:a", 0.0, 0.4)
 	dialog_finished.emit()
@@ -737,14 +835,15 @@ func _process(delta: float) -> void:
 	if dialog_active:
 		var total := dialog_text.get_total_character_count()
 		if dialog_text.visible_characters >= 0 and dialog_text.visible_characters < total:
-			dialog_text.visible_characters = mini(total, dialog_text.visible_characters + maxi(1, int(_chars_per_sec * delta + 0.5)))
+			_chars += _chars_per_sec * delta
+			dialog_text.visible_characters = mini(total, int(_chars))
 			speaker.talk = fmod(Time.get_ticks_msec() * 0.004, 1.6)
 		else:
-			speaker.talk = lerpf(speaker.talk, 0.0, delta * 4.0)
+			speaker.talk *= exp(-5.0 * delta)
 			if _line_done_t < 0.0:
 				_line_done_t = 0.0
 			_line_done_t += delta
-			dialog_next.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.006)
+			dialog_next.modulate.a = 0.86 + 0.14 * sin(Time.get_ticks_msec() * 0.004)
 			if _line_done_t > _hold:
 				_next_line()
 	_update_game_ui(delta)
@@ -784,7 +883,7 @@ func _update_game_ui(delta: float) -> void:
 		else:
 			var p: Vector3 = t["pos"]
 			var d := Vector2(p.x - hero.global_position.x, p.z - hero.global_position.z).length()
-			quest_dist.text = "до цели  %d мм" % roundi(d) if d > 4.0 else "на месте!"
+			quest_dist.text = "%d мм" % roundi(d) if d > 4.0 else "Рядом"
 
 
 func _update_device_ui(delta: float) -> void:
@@ -809,7 +908,7 @@ func _update_device_ui(delta: float) -> void:
 			quest_dist.text = ""
 		else:
 			var d := Vector2(tp.x - hero.global_position.x, tp.z - hero.global_position.z).length()
-			quest_dist.text = "до цели  %d мм" % roundi(d) if d > 7.0 else "на месте!"
+			quest_dist.text = "%d мм" % roundi(d) if d > 7.0 else "Рядом"
 
 
 func _update_room_ui(delta: float) -> void:
@@ -831,7 +930,7 @@ func _update_room_ui(delta: float) -> void:
 			quest_dist.text = ""
 		else:
 			var d := Vector2(tp.x - hero.global_position.x, tp.z - hero.global_position.z).length()
-			quest_dist.text = ("до цели  " + WorldMarkers._dist(d)) if d > 8.0 else "на месте!"
+			quest_dist.text = WorldMarkers._dist(d) if d > 8.0 else "Рядом"
 
 
 func _step_of(st: String) -> int:
@@ -861,6 +960,19 @@ func _update_iris() -> void:
 	(fade_rect.material as ShaderMaterial).set_shader_parameter("center", c)
 
 
+func _input(event: InputEvent) -> void:
+	var pad_input := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4)
+	if not pad_input and not (event is InputEventKey or event is InputEventMouseButton):
+		return
+	if pad_input != _pad:
+		_pad = pad_input
+		_refresh_hints()
+		prompt.layout(_pad)
+		dialog_next.text = ("A" if _pad else "Enter") + "  ·  Дальше"
+		notes_page.pad = _pad
+		notes_page.queue_redraw()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("advance") and dialog_active:
 		if dialog_text.visible_characters >= 0 and dialog_text.visible_characters < dialog_text.get_total_character_count():
@@ -868,8 +980,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_next_line()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("notebook") and notebook_unlocked and not end_screen.visible:
-		show_notebook(notebook.modulate.a < 0.5)
+	elif event.is_action_pressed("notebook") and mode == "episode" and notebook_unlocked and not end_screen.visible:
+		show_notebook(not _notes_open)
 		get_viewport().set_input_as_handled()
 	elif end_screen.visible and event.is_action_pressed("advance"):
 		end_restart.emit()
@@ -889,15 +1001,17 @@ class Gauge extends Control:
 	var _t := 0.0
 
 	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
 		_t += delta
-		var target := clampf(value, 0.0, MAX * 1.06)
+		var target := clampf(value, 0.0, MAX)
 		vel += (target - shown) * 70.0 * delta
 		vel *= exp(-5.5 * delta)
 		shown += vel * delta
 		queue_redraw()
 
 	func _ang(v: float) -> float:
-		return PI + PI * clampf(v / MAX, -0.02, 1.06)
+		return PI + PI * clampf(v / MAX, 0.0, 1.0)
 
 	func _draw() -> void:
 		var c := Vector2(size.x * 0.5, size.y - 18.0)
@@ -916,7 +1030,11 @@ class Gauge extends Control:
 			var s := str(v)
 			var sw := UiKit.text_width(f, s, 15)
 			draw_string(f, c + td * (r - 46.0) + Vector2(-sw * 0.5, 6.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UiKit.CREAM, 0.7))
-		for lab in [[5.0, "мало"], [20.0, "норма"], [55.0, "много" if generic else "сгорит"]]:
+		# Сектор проверки в устройствах показывает вердикт, не величину.
+		var labels := [[5.0, "мало"], [20.0, "норма"], [55.0, "сгорит"]]
+		if generic:
+			labels = [[5.0, "сбой"], [20.0, "норма"], [55.0, "риск"]]
+		for lab in labels:
 			var la := _ang(lab[0])
 			var ld := Vector2(cos(la), sin(la))
 			var lw := UiKit.text_width(f, lab[1], 14)
@@ -933,8 +1051,10 @@ class Gauge extends Control:
 
 func _build_meter() -> void:
 	meter = PanelContainer.new()
-	meter.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.09, 0.055, 0.16, 0.95), 32, 26.0))
+	meter.add_theme_stylebox_override("panel", surface(26, 24.0))
 	meter.modulate.a = 0.0
+	meter.hide()
+	meter.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
@@ -963,7 +1083,7 @@ func show_current(text: String, verdict: int, formula := "", caption := "") -> v
 	meter_value.add_theme_color_override("font_color", col)
 	meter_formula.text = formula
 	meter_formula.visible = formula != ""
-	meter_caption.text = caption if caption != "" else "Ток через светодиод"
+	meter_caption.text = (caption if caption != "" else "Ток через светодиод").to_upper()
 	gauge.generic = caption != ""
 	if gauge.generic:
 		gauge.value = {-2: 0.0, -1: 7.0, 0: 20.0, 1: 66.0}.get(verdict, 0.0)
@@ -979,122 +1099,79 @@ func show_current(text: String, verdict: int, formula := "", caption := "") -> v
 	gauge.shown = 0.0
 	gauge.vel = 0.0
 	gauge.col = col
-	await get_tree().process_frame
-	var vs := root.get_viewport_rect().size
+	if _notes_open:
+		show_notebook(false)
+	if _meter_tw:
+		_meter_tw.kill()
+	meter.show()
 	meter.reset_size()
-	meter.position = Vector2((vs.x - meter.size.x) * 0.5, 30)
-	var tw := create_tween()
-	meter.scale = Vector2(0.85, 0.85)
+	meter.offset_left = -roundf(meter.size.x * 0.5)
+	meter.offset_right = meter.offset_left + meter.get_combined_minimum_size().x
+	meter.offset_top = 30
+	meter.offset_bottom = 30 + meter.get_combined_minimum_size().y
+	if toast.visible:
+		toast.position.y = meter.position.y + meter.size.y + 16.0
 	meter.pivot_offset = Vector2(meter.size.x * 0.5, 0)
-	tw.tween_property(meter, "modulate:a", 1.0, 0.2)
-	tw.parallel().tween_property(meter, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(meter, "modulate:a", 0.0, 0.6).set_delay(5.0)
+	meter.scale = Vector2(0.94, 0.94)
+	var tw := create_tween()
+	_meter_tw = tw
+	tw.tween_property(meter, "modulate:a", 1.0, 0.18)
+	tw.parallel().tween_property(meter, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(meter, "modulate:a", 0.0, 0.36).set_delay(5.0)
+	tw.tween_callback(meter.hide)
 
 
 # ================================================================== тетрадь
 
-class Notebook extends Control:
-	## Листок в клетку из тетради: закон Ома для светодиода и цветные полоски резисторов.
-	var hand: Font
-	var bold: Font
-
-	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		UiKit.round_rect(self, Rect2(12, 16, w, h), 6, Color(0, 0, 0.02, 0.4))
-		UiKit.round_rect(self, Rect2(0, 0, w, h), 6, Color(0.97, 0.955, 0.9))
-		var cell := 26.0
-		var y := cell
-		while y < h:
-			draw_line(Vector2(0, y), Vector2(w, y), Color(0.55, 0.68, 0.85, 0.33), 1.0)
-			y += cell
-		var x := cell
-		while x < w:
-			draw_line(Vector2(x, 0), Vector2(x, h), Color(0.55, 0.68, 0.85, 0.2), 1.0)
-			x += cell
-		draw_line(Vector2(w - 70, 0), Vector2(w - 70, h), Color(0.9, 0.3, 0.3, 0.55), 2.0)
-		for i in 6:
-			var p := Vector2(26, 60 + i * (h - 120) / 5.0)
-			draw_circle(p, 10.0, Color(0.78, 0.76, 0.72))
-			draw_circle(p + Vector2(0, -1), 8.0, Color(0.3, 0.28, 0.34))
-		# полоска скотча сверху
-		draw_set_transform(Vector2(w * 0.5, -6), -0.04, Vector2.ONE)
-		draw_rect(Rect2(-70, -14, 140, 34), Color(1.0, 0.92, 0.6, 0.55))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var ink := Color(0.12, 0.2, 0.55)
-		var red := Color(0.75, 0.12, 0.1)
-		_t("Закон Ома", Vector2(70, 72), 42, red, hand)
-		_t("I = U / R", Vector2(70, 142), 54, ink, bold)
-		_t("ток = напряжение : сопротивление", Vector2(330, 136), 22, ink, hand)
-		_t("Батарейки:  2 × 1,5 В = 3 В", Vector2(70, 206), 26, ink, hand)
-		_t("Светодиод сам забирает 1,2 В", Vector2(70, 246), 26, ink, hand)
-		_t("→ на резистор остаётся 3 − 1,2 = 1,8 В", Vector2(70, 286), 26, ink, hand)
-		_t("Светодиоду нужно ≈ 20 мА = 0,02 А", Vector2(70, 326), 26, ink, hand)
-		_t("R = 1,8 В : 0,02 А = ?", Vector2(70, 380), 36, red, hand)
-		var ul := PackedVector2Array()
-		for i in 25:
-			ul.append(Vector2(70 + i * 14.5, 394 + sin(i * 0.9) * 1.6 + i * 0.12))
-		draw_polyline(ul, Color(red, 0.6), 2.2, true)
-		_t("Запасные резисторы (полоски = номинал):", Vector2(70, 440), 22, ink, hand)
-		var rows := [["10 Ом", ["brown", "black", "black", "gold"]], ["100 Ом", ["brown", "black", "brown", "gold"]],
-			["1000 Ом", ["brown", "black", "red", "gold"]]]
-		for i in rows.size():
-			_resistor(Vector2(90 + i * 230, 480), rows[i][1])
-			_t(rows[i][0], Vector2(100 + i * 230, 548), 25, ink, hand)
-		_t("Tab — закрыть", Vector2(w - 230, h - 22), 19, Color(0.4, 0.4, 0.45), hand)
-
-	func _t(s: String, p: Vector2, fs: int, c: Color, f: Font) -> void:
-		draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
-
-	func _resistor(p: Vector2, bands: Array) -> void:
-		var cols := {"brown": Color(0.42, 0.22, 0.09), "black": Color(0.06, 0.06, 0.07), "red": Color(0.8, 0.1, 0.08),
-			"gold": Color(0.85, 0.66, 0.25)}
-		draw_line(p + Vector2(-20, 22), p + Vector2(200, 22), Color(0.55, 0.55, 0.58), 4.0)
-		UiKit.round_rect(self, Rect2(p + Vector2(4, 2), Vector2(172, 40)), 20, Color(0.86, 0.73, 0.52))
-		var xs := [34, 58, 82, 136]
-		for i in 4:
-			draw_rect(Rect2(p + Vector2(xs[i], 2), Vector2(12, 40)), cols[bands[i]])
-
-
 func _build_notebook() -> void:
-	notebook = Notebook.new()
-	var hand := UiKit.toy(0.45).duplicate() as FontVariation
-	hand.variation_transform = Transform2D(Vector2(1, 0), Vector2(-0.2, 1), Vector2.ZERO)
-	(notebook as Notebook).hand = hand
-	(notebook as Notebook).bold = UiKit.toy(1.5)
-	notebook.size = Vector2(820, 620)
+	notebook = Control.new()
+	notebook.set_anchors_preset(Control.PRESET_FULL_RECT)
 	notebook.modulate.a = 0.0
-	notebook.visible = false
-	notebook.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notebook.hide()
 	root.add_child(notebook)
+	var shade := ColorRect.new()
+	shade.color = Color("130f2c99")
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	notebook.add_child(shade)
+	notes_page = FieldNotes.new()
+	_anchor(notes_page, Control.PRESET_CENTER, Vector2(0, -90), FieldNotes.PAPER)
+	notebook.add_child(notes_page)
 
 
 func show_notebook(on: bool) -> void:
+	if on == _notes_open:
+		return
+	_notes_open = on
 	Sfx.play("notebook", -4.0, 0.05)
-	var vs := root.get_viewport_rect().size
-	notebook.visible = true
-	notebook.pivot_offset = notebook.size * 0.5
+	if _notes_tw:
+		_notes_tw.kill()
 	var tw := create_tween()
+	_notes_tw = tw
 	if on:
-		# тетрадь — главное на экране: тост и прибор уходят
+		game_ui.hide()
 		if _toast_tw:
 			_toast_tw.kill()
-		create_tween().tween_property(toast, "modulate:a", 0.0, 0.15)
-		create_tween().tween_property(meter, "modulate:a", 0.0, 0.15)
-		notebook.position = Vector2((vs.x - notebook.size.x) * 0.5, (vs.y - notebook.size.y) * 0.5 - 40 + 60)
-		notebook.rotation = deg_to_rad(-6.0)
-		notebook.scale = Vector2(0.9, 0.9)
-		tw.tween_property(notebook, "modulate:a", 1.0, 0.25)
-		tw.parallel().tween_property(notebook, "position:y", notebook.position.y - 60, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(notebook, "rotation", deg_to_rad(-1.5), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(notebook, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		toast.hide()
+		if _meter_tw:
+			_meter_tw.kill()
+		meter.hide()
+		notebook.show()
+		notes_page.scale = Vector2(0.94, 0.94)
+		notes_page.rotation = -0.024
+		tw.tween_property(notebook, "modulate:a", 1.0, 0.18)
+		tw.parallel().tween_property(notes_page, "rotation", 0.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(notes_page, "scale", Vector2.ONE, 0.29).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
-		tw.tween_property(notebook, "modulate:a", 0.0, 0.2)
-		tw.parallel().tween_property(notebook, "rotation", deg_to_rad(3.0), 0.2)
-		tw.tween_callback(func(): notebook.visible = false)
+		tw.tween_property(notebook, "modulate:a", 0.0, 0.15)
+		tw.parallel().tween_property(notes_page, "scale", Vector2(0.97, 0.97), 0.15)
+		tw.tween_callback(notebook.hide)
+		tw.tween_callback(game_ui.show)
+		tw.tween_callback(func(): notes_page.rotation = 0.0)
 
 
-# ================================================================== титр главы, тост
+# ================================================================== титр главы, уведомления
+
+
 
 class Swoosh extends Control:
 	## Рисованное подчёркивание под названием главы: проводится слева направо, на кончике — искра.
@@ -1132,6 +1209,8 @@ func _build_title() -> void:
 	chapter_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	chapter_word = UiFx.WaveText.new("ПУЛЬТ", 168, [Color(1.0, 0.93, 0.8)], 1.9)
 	chapter_word.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	chapter_word.wave = 2.0
+	chapter_word.tilt = 0.007
 	chapter_line = Swoosh.new()
 	chapter_line.custom_minimum_size = Vector2(560, 40)
 	chapter_line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1140,16 +1219,20 @@ func _build_title() -> void:
 	for n in [chapter_cap, chapter_word, chapter_line, chapter_sub]:
 		chapter.add_child(n)
 	chapter.modulate.a = 0.0
+	chapter.hide()
 	root.add_child(chapter)
 
 
 func show_title(hold := 2.6, cap := "", word := "", sub := "") -> void:
+	if _chapter_tw:
+		_chapter_tw.kill()
 	if cap != "":
 		chapter_cap.text = cap
 	if word != "":
 		chapter_word.set_text(word)
 	if sub != "":
 		chapter_sub.text = sub
+	chapter.show()
 	chapter.modulate.a = 1.0
 	chapter_word.appear = 0.0
 	chapter_line.k = 0.0
@@ -1157,6 +1240,7 @@ func show_title(hold := 2.6, cap := "", word := "", sub := "") -> void:
 	chapter_sub.modulate.a = 0.0
 	chapter_line.col = UiKit.hero_tint()
 	var tw := create_tween()
+	_chapter_tw = tw
 	tw.tween_property(chapter_cap, "modulate:a", 1.0, 0.4)
 	tw.parallel().tween_property(chapter_word, "appear", 1.0, 0.9).set_delay(0.15)
 	tw.parallel().tween_method(func(v: float):
@@ -1164,31 +1248,43 @@ func show_title(hold := 2.6, cap := "", word := "", sub := "") -> void:
 		chapter_line.queue_redraw(), 0.0, 1.0, 0.55).set_delay(0.7)
 	tw.parallel().tween_property(chapter_sub, "modulate:a", 1.0, 0.5).set_delay(1.0)
 	tw.tween_property(chapter, "modulate:a", 0.0, 1.0).set_delay(hold)
+	tw.tween_callback(chapter.hide)
 
 
 class ToastIcon extends Control:
 	func _draw() -> void:
 		var c := size * 0.5
-		draw_circle(c, 15.0, Color(UiKit.AMBER, 0.22))
-		UiKit.draw_bolt(self, c, 26.0, UiKit.AMBER)
+		draw_circle(c, 17.0, UiKit.AMBER, true, -1, true)
+		UiKit.draw_bolt(self, c, 23.0, UiKit.PLUM_DEEP, UiKit.AMBER)
+
+
+class ToastKey extends Control:
+	var text := ""
+
+	func _draw() -> void:
+		UiKit.draw_key(self, Rect2(Vector2.ZERO, size), text, 16)
 
 
 func _build_toast() -> void:
 	toast = PanelContainer.new()
-	var st := UiKit.sticker(Color(0.09, 0.055, 0.16, 0.95), 26, 16.0)
-	st.content_margin_left = 16
-	st.content_margin_right = 24
+	var st := surface(22, 16.0)
+	st.content_margin_right = 20
 	toast.add_theme_stylebox_override("panel", st)
-	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast.modulate.a = 0.0
+	toast.hide()
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
+	h.add_theme_constant_override("separation", 14)
 	var icon := ToastIcon.new()
-	icon.custom_minimum_size = Vector2(32, 32)
+	icon.custom_minimum_size = Vector2(36, 36)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	toast_label = UiKit.label("", 23, UiKit.CREAM, UiKit.toy(0.7))
+	toast_label.add_theme_constant_override("line_spacing", -2)
+	toast_key = ToastKey.new()
+	toast_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(icon)
 	h.add_child(toast_label)
+	h.add_child(toast_key)
 	toast.add_child(h)
 	root.add_child(toast)
 
@@ -1196,26 +1292,34 @@ func _build_toast() -> void:
 var _toast_tw: Tween
 
 
-func show_toast(text: String, hold := 2.2) -> void:
-	toast_label.text = text
-	toast.reset_size()
-	await get_tree().process_frame
-	var vs := root.get_viewport_rect().size
-	# если сверху висит прибор — тост встаёт под ним, а не поверх стрелки
-	var y := 196.0
-	if meter.modulate.a > 0.05:
-		y = maxf(y, meter.position.y + meter.size.y + 18.0)
-	toast.position = Vector2((vs.x - toast.size.x) * 0.5, y - 24.0)
-	toast.pivot_offset = toast.size * 0.5
-	toast.scale = Vector2(0.8, 0.8)
+func show_toast(text: String, hold := 2.2, key := "") -> void:
+	if _notes_open:
+		return
 	if _toast_tw:
 		_toast_tw.kill()
+	toast_key.visible = not key.is_empty()
+	toast_key.text = KeyHints.PAD.get(key, key) if _pad else key
+	toast_key.custom_minimum_size = Vector2(UiKit.key_width(toast_key.text), 34)
+	toast_key.queue_redraw()
+	var face := toast_label.get_theme_font("font")
+	toast_label.text = _balanced(text, face, 23, 712.0)
+	toast.show()
+	toast.reset_size()
+	var target := 106.0
+	if meter.visible:
+		target = maxf(target, meter.position.y + meter.size.y + 16.0)
+	toast.offset_left = -roundf(toast.size.x * 0.5)
+	toast.offset_right = toast.offset_left + toast.get_combined_minimum_size().x
+	toast.offset_top = target
+	toast.offset_bottom = target + toast.get_combined_minimum_size().y
+	toast.pivot_offset = toast.size * 0.5
+	toast.scale = Vector2(0.96, 0.96)
 	var tw := create_tween()
 	_toast_tw = tw
 	tw.tween_property(toast, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(toast, "position:y", y, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(toast, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(toast, "modulate:a", 0.0, 0.5).set_delay(hold)
+	tw.parallel().tween_property(toast, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(toast, "modulate:a", 0.0, 0.28).set_delay(hold)
+	tw.tween_callback(toast.hide)
 
 
 # ================================================================== затемнение

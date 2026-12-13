@@ -8,6 +8,7 @@ signal changed
 const PATH := "user://progress.cfg"
 
 var stars := {}        ## id → лучшие звёзды (0..3)
+var best_goals := {}   ## результат лучшей попытки по каждому из трёх условий
 var best_time := {}    ## id → лучшее время, сек
 var intro_seen := false
 var tutorial_done := false
@@ -67,10 +68,12 @@ static func rate(mistakes: int, secs: float, par: float) -> Array:
 	return [true, mistakes == 0, secs <= par]
 
 
-func record(id: String, got: int, secs: float) -> Dictionary:
+func record(id: String, got: int, secs: float, goals: Array = []) -> Dictionary:
 	var was_tiers := [tier_unlocked(1), tier_unlocked(2)]
 	var old := get_stars(id)
 	stars[id] = maxi(old, got)
+	if goals.size() == 3 and (got > old or (got == old and (not best_goals.has(id) or secs < float(best_time.get(id, INF))))):
+		best_goals[id] = goals.duplicate()
 	if not best_time.has(id) or secs < float(best_time[id]):
 		best_time[id] = secs
 	if id == "remote":
@@ -86,6 +89,7 @@ func record(id: String, got: int, secs: float) -> Dictionary:
 func reset(save := true) -> void:
 	stars.clear()
 	best_time.clear()
+	best_goals.clear()
 	intro_seen = false
 	tutorial_done = false
 	tracked = ""
@@ -99,6 +103,7 @@ func load_progress() -> void:
 	if cf.load(PATH) != OK:
 		return
 	stars = cf.get_value("p", "stars", {})
+	best_goals = cf.get_value("p", "best_goals", {})
 	best_time = cf.get_value("p", "best_time", {})
 	intro_seen = cf.get_value("p", "intro_seen", false)
 	tutorial_done = cf.get_value("p", "tutorial_done", false)
@@ -110,6 +115,7 @@ func save_progress() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("p", "stars", stars)
 	cf.set_value("p", "best_time", best_time)
+	cf.set_value("p", "best_goals", best_goals)
 	cf.set_value("p", "intro_seen", intro_seen)
 	cf.set_value("p", "tutorial_done", tutorial_done)
 	cf.save(PATH)

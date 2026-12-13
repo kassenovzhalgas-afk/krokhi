@@ -26,7 +26,6 @@ const CAR_DRAG := 14.0
 const CAR_TURN := 2.3
 const CAR_SEAT := Vector3(0.0, 3.75 - HIP, -1.2)
 
-const TRAIN_SEAT := Vector3(0.0, 6.6, -4.3)
 const BTN_POS := Vector3(127.0, 75.0, -34.0)
 const PC_CAM := Vector3(128.5, 106.4, -88.0)   ## экран 52,6×29,6 при FOV 50° целиком влезает с 37 ед.
 
@@ -69,6 +68,7 @@ var _zip_snd: AudioStreamPlayer
 signal _zip_end
 
 # поезд
+var _train_seat := Vector3.ZERO
 var _train_snd: AudioStreamPlayer
 var _whistle_cd := 0.0
 
@@ -114,8 +114,20 @@ var _bars: Array = []
 var _bar_cur := -1
 var _doms: Array = []
 var _dom_state := "up"
+var _dom_size := Vector3.ZERO
+var _dom_pitch := 0.0
+var _dom_taps := 0
 var ball: RigidBody3D
 var _kick_cd := 0.0
+
+
+# Плееры моторов присоединены к автозагрузке Sfx и переживают перезагрузку
+# комнаты. Освобождаем их вместе с аттракционами.
+func _exit_tree() -> void:
+	for player in [_exc_snd, _zip_snd, _train_snd, _engine]:
+		if is_instance_valid(player):
+			player.stop()
+			player.queue_free()
 
 
 func setup(w: OpenWorld) -> void:
@@ -284,7 +296,7 @@ func _process(delta: float) -> void:
 		_zip_update(delta)
 	if ride == "train" and not _hopping:
 		var w1: Node3D = room.dyn["TRAIN_W1"]
-		hero.global_position = w1.global_transform * TRAIN_SEAT + Vector3.DOWN * HIP
+		hero.global_position = w1.global_transform * _train_seat + Vector3.DOWN * HIP
 		_face(w1.global_basis.z)
 		_train_snd.volume_db = lerpf(_train_snd.volume_db, -40.0 if room.train_wait > 0.0 else -13.0, 1.0 - exp(-4.0 * delta))
 	if ride == "car":
@@ -560,6 +572,7 @@ func _zip_update(delta: float) -> void:
 # ================================================================== поезд
 
 func _setup_train() -> void:
+	_train_seat = room._v(room.mark("train")["seat_w1"])
 	var loco: Node3D = room.dyn.get("TRAIN_LOCO")
 	if loco == null:
 		return
@@ -588,7 +601,7 @@ func _train_board() -> void:
 		return
 	_begin("train")
 	var w1: Node3D = room.dyn["TRAIN_W1"]
-	await _hop(w1.global_transform * TRAIN_SEAT + Vector3.DOWN * HIP, 0.5, 4.0)
+	await _hop(w1.global_transform * _train_seat + Vector3.DOWN * HIP, 0.5, 4.0)
 	hero.ride_pose = "sit"
 	anim.express("laugh", 3.0)
 	Sfx.play("train_whistle", -6.0)
@@ -1215,33 +1228,6 @@ func _setup_xylo() -> void:
 		sb.add_child(cs)
 		cs.global_position = p
 		_bars.append({"node": node, "pos": p, "len": ln, "note": int(bd["note"]), "rest": node.position if node else Vector3.ZERO})
-	if _bars.is_empty():
-		return
-	var z0 := (_bars[0]["pos"] as Vector3).z - 1.1
-	var z1 := (_bars[_bars.size() - 1]["pos"] as Vector3).z + 1.1
-	var cx := (_bars[0]["pos"] as Vector3).x
-	_ramp(sb, Vector3(cx, 0.4, z0 - 6.5), Vector3(cx, 2.8, z0), 7.5)
-	_ramp(sb, Vector3(cx, 0.4, z1 + 6.5), Vector3(cx, 2.8, z1), 7.5)
-
-
-## Деревянный пандус-дощечка: столкновение и видимая доска.
-func _ramp(sb: StaticBody3D, low: Vector3, high: Vector3, width: float) -> void:
-	var zf := (high - low).normalized()
-	var x := Vector3.UP.cross(zf).normalized()
-	var y := zf.cross(x).normalized()
-	var ln := low.distance_to(high) + 0.6
-	var center := (low + high) * 0.5 - y * 0.3
-	var xf := Transform3D(Basis(x, y, zf), center)
-	var cs := CollisionShape3D.new()
-	var bx := BoxShape3D.new()
-	bx.size = Vector3(width, 0.6, ln)
-	cs.shape = bx
-	sb.add_child(cs)
-	cs.global_transform = xf
-	var bm := BoxMesh.new()
-	bm.size = bx.size
-	var mi := _mesh(bm, _mat(Color(0.78, 0.55, 0.32), 0.6), self)
-	mi.global_transform = xf
 
 
 func _update_xylo() -> void:
@@ -1268,7 +1254,7 @@ func _bar_play(i: int) -> void:
 	if node:
 		var rest: Vector3 = bd["rest"]
 		var tw := create_tween()
-		tw.tween_property(node, "position", rest + Vector3.DOWN * 0.3, 0.05)
+		tw.tween_property(node, "position", rest + Vector3.DOWN * 0.105, 0.055)
 		tw.tween_property(node, "position", rest, 0.3).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	var note := Label3D.new()
 	note.text = "♪"
@@ -1294,54 +1280,64 @@ func _setup_dominoes() -> void:
 	var m := room.mark("dominoes")
 	if m.is_empty():
 		return
+	var size := room._v(m["size"])
 	for d in m["list"]:
 		var key := str((d as Dictionary)["node"]).trim_prefix("DYN_")
 		var node: Node3D = room.dyn.get(key)
 		if node:
+			room.attach_box(node, size, Vector3.UP * size.y * 0.5)
 			_doms.append({"node": node, "rest": room.dyn_rest[key]})
-	if _doms.is_empty():
+	if _doms.size() < 2:
 		return
 	var r0: Transform3D = _doms[0]["rest"]
-	var start := room.to_global(r0.origin) - r0.basis.z.normalized() * 4.0
+	var r1: Transform3D = _doms[1]["rest"]
+	_dom_pitch = r0.origin.distance_to(r1.origin)
+	_dom_size = size
+	var start := room.to_global(r0.origin - r0.basis.z.normalized() * 4.0)
 	world.add_interactable(start, "Толкнуть домино", _dom_push, 6.0,
 		{"ok": func() -> bool: return _dom_state == "up" and ride == "", "h": 4.0})
 
 
-func _dom_xf(rest: Transform3D, a: float) -> Transform3D:
-	return rest * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.4)) * Transform3D(Basis(Vector3.RIGHT, a), Vector3.ZERO) \
-		* Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.4))
+## Пока следующая костяшка стоит, предыдущая касается её верхним ребром.
+## Дальше угол задаётся плоскостью соседней грани. Все вращения локальные.
+func _dom_wave(front: float) -> void:
+	var ahead := 0.0
+	var edge := Vector3.BACK * (_dom_size.z * 0.5 + 0.012) # выступ краски на грани
+	for i in range(_doms.size() - 1, -1, -1):
+		var t := clampf(front - i, 0.0, 1.0)
+		var limit := PI * 0.5
+		if i < _doms.size() - 1:
+			var gap := _dom_pitch * cos(ahead) - _dom_size.z
+			limit = ahead + asin(clampf(gap / _dom_size.y, -1.0, 1.0))
+		ahead = limit * t * t
+		var turn := Basis(Vector3.RIGHT, ahead)
+		var rest: Transform3D = _doms[i]["rest"]
+		(_doms[i]["node"] as Node3D).transform = rest * Transform3D(turn, edge - turn * edge)
+	if _dom_state == "falling":
+		while _dom_taps < mini(floori(front), _doms.size()):
+			Sfx.play("wood_tap", -5.0, 0.05, 0.9 + _dom_taps * 0.025)
+			_dom_taps += 1
 
 
 func _dom_push() -> void:
 	if _dom_state != "up":
 		return
 	_dom_state = "falling"
+	_dom_taps = 0
 	anim.express("laugh", 2.5)
-	var n := _doms.size()
-	var step := 0.12
-	for i in n:
-		var d: Dictionary = _doms[i]
-		var a_end := deg_to_rad(84.0 if i == n - 1 else 64.0)
-		var tw := create_tween()
-		tw.tween_interval(i * step)
-		tw.tween_method(func(a: float): (d["node"] as Node3D).transform = _dom_xf(d["rest"], a), 0.0, a_end, 0.2) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func(): Sfx.play("wood_tap", -5.0, 0.05, 0.9 + i * 0.025))
-	await get_tree().create_timer(n * step + 0.45).timeout
-	var last: Dictionary = _doms[n - 1]
+	var n := float(_doms.size())
+	var fall := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	fall.tween_method(_dom_wave, 0.0, n, n * 0.125)
+	await fall.finished
+	var last: Node3D = _doms.back()["node"]
 	Sfx.play("chime_up", -8.0)
-	Fx.sparks(self, (last["node"] as Node3D).global_position + Vector3.UP * 2.0, 40, 9.0, Color(0.6, 0.9, 1.0))
+	Fx.sparks(self, last.global_position + Vector3.UP * 2.0, 40, 9.0, Color(0.6, 0.9, 1.0))
 	await get_tree().create_timer(4.0).timeout
-	# встают обратно волной — «магия»
-	for i in n:
-		var d: Dictionary = _doms[n - 1 - i]
-		var a0 := deg_to_rad(84.0 if i == 0 else 64.0)
-		var tw := create_tween()
-		tw.tween_interval(i * 0.05)
-		tw.tween_method(func(a: float): (d["node"] as Node3D).transform = _dom_xf(d["rest"], a), a0, 0.0, 0.35) \
-			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_dom_state = "rising"
 	Sfx.play("tp_in", -14.0)
-	await get_tree().create_timer(n * 0.05 + 0.45).timeout
+	var rise := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	rise.tween_method(_dom_wave, n, 0.0, n * 0.085).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await rise.finished
 	_dom_state = "up"
 
 

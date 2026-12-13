@@ -1,8 +1,8 @@
 class_name Hero
 extends CharacterBody3D
 ## Искра — крошечный мастер. Масштаб мира: 1 единица = 1 мм, рост героя ≈ 2,4 мм.
-## Управление относительно камеры, прыжок с «койот-временем» и буфером,
-## переменная высота прыжка (отпустил пробел — прыжок ниже).
+## Прыжок с буфером, короткой поблажкой на краю и одним толчком в воздухе.
+## Отпустил кнопку раньше — прыжок ниже.
 
 signal jumped
 signal landed(impact_speed: float)
@@ -15,6 +15,7 @@ signal footstep
 @export var decel := 85.0
 @export var jump_velocity := 11.5
 @export var carry_jump_velocity := 8.5
+@export_range(0.5, 1.0) var air_jump_ratio := 0.9
 @export var gravity_up := 30.0
 @export var gravity_down := 46.0
 @export var coyote_time := 0.12
@@ -45,27 +46,42 @@ var drive_velocity := Vector3.ZERO
 var _coyote := 0.0
 var _buffer := 0.0
 var _was_on_floor := true
-var _step_accum := 0.0
+var _floor_valid := false
+var _air_ready := false
+var air_jumping := false
+var step_phase := 0.0
 
 @onready var visual: Node3D = $Visual
+@onready var foot_radius := ($Collision.shape as CapsuleShape3D).radius
 
 
 func _ready() -> void:
 	facing_yaw = visual.rotation.y
 
 
+func _reset_contact() -> void:
+	# is_on_floor() хранит результат прошлого move_and_slide даже после телепорта.
+	_floor_valid = false
+	_coyote = 0.0
+	_buffer = 0.0
+	_air_ready = false
+	air_jumping = false
+	step_phase = 0.0
+
+
 func _physics_process(delta: float) -> void:
-	if riding:
-		velocity = Vector3.ZERO
-		_was_on_floor = true
-		_buffer = 0.0
+	if riding or driving:
+		_reset_contact()
+		move_input = Vector2.ZERO
+		if driving:
+			_drive(delta)
+		else:
+			velocity = Vector3.ZERO
+			_was_on_floor = true
 		return
-	if driving:
-		_drive(delta)
-		return
-	var on_floor := is_on_floor()
+	var on_floor := _floor_valid and is_on_floor()
 	_coyote = coyote_time if on_floor else _coyote - delta
-	_buffer -= delta
+	_buffer = _buffer - delta if input_enabled else 0.0
 
 	var dir := Vector3.ZERO
 	move_input = Vector2.ZERO
@@ -90,27 +106,37 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= (gravity_up if rising else gravity_down) * delta
 		velocity.y = maxf(velocity.y, -60.0)
 
-	if _buffer > 0.0 and _coyote > 0.0:
+	# За краем сначала расходуется обычный прыжок. После него нужен
+	# отдельный клик, зажатая кнопка не срабатывает на вершине дуги.
+	if _buffer > 0.0 and (_coyote > 0.0 or _air_ready):
+		air_jumping = _coyote <= 0.0
 		velocity.y = carry_jump_velocity if carried else jump_velocity
+		if air_jumping:
+			_air_ready = false
+			velocity.y *= air_jump_ratio
 		_buffer = 0.0
 		_coyote = 0.0
 		jumped.emit()
 
 	var vy_before := velocity.y
 	move_and_slide()
+	_floor_valid = true
 
 	var now_floor := is_on_floor()
-	if now_floor and not _was_on_floor:
-		landed.emit(-vy_before)
-		_step_accum = 0.0
-	_was_on_floor = now_floor
-
-	# шаги — для звука и анимации
 	if now_floor:
-		_step_accum += horiz.length() * delta
-		if _step_accum >= step_distance:
-			_step_accum = 0.0
-			footstep.emit()
+		_air_ready = true
+		air_jumping = false
+		if not _was_on_floor:
+			landed.emit(maxf(-vy_before, 0.0))
+			step_phase = roundf(step_phase / PI) * PI
+		else:
+			# Одна фаза для позы и звука. У стены пройденный путь равен нулю.
+			var stride := get_position_delta().slide(get_floor_normal()).length()
+			var phase := step_phase + stride * PI / step_distance
+			if int(phase / PI) != int(step_phase / PI):
+				footstep.emit()
+			step_phase = fmod(phase, TAU)
+	_was_on_floor = now_floor
 
 	# поворот к направлению движения (модель смотрит вдоль +Z)
 	if dir.length_squared() > 0.0025:
@@ -138,6 +164,8 @@ func horizontal_speed() -> float:
 
 ## Мгновенно поставить героя (для катсцен и отладки).
 func place(pos: Vector3, yaw_deg: float = 0.0) -> void:
+	_reset_contact()
+	_was_on_floor = true
 	global_position = pos
 	velocity = Vector3.ZERO
 	facing_yaw = deg_to_rad(yaw_deg)

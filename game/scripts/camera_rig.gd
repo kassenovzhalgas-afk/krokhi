@@ -13,7 +13,7 @@ extends Node3D
 @export var pitch_max_deg := 28.0
 @export var follow_sharpness := 14.0
 @export var zoom_min := 3.0     # колёсико: ближе всего
-@export var zoom_max := 16.0    # и дальше всего
+@export var zoom_max := 19.0    # ещё одно деление колеса для крупных деталей
 
 var yaw := 0.0         # камера сзади (+Z), смотрит вдоль −Z — в сторону телевизора
 var pitch := -0.22
@@ -71,6 +71,8 @@ func _input(event: InputEvent) -> void:
 			var steps := mb.factor if mb.factor > 0.0 else 1.0
 			var k := 0.86 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.86
 			_zoom_target = clampf(_zoom_target * pow(k, steps), zoom_min, zoom_max)
+	elif event is InputEventMagnifyGesture and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_zoom_target = clampf(_zoom_target / maxf(0.1, event.factor), zoom_min, zoom_max)
 
 
 func _process(delta: float) -> void:
@@ -92,8 +94,10 @@ func _process(delta: float) -> void:
 		var t_pos := _target.global_position
 		if _target is Node3D and _target.is_physics_interpolated_and_enabled():
 			t_pos = _target.get_global_transform_interpolated().origin
-		# вблизи поднимаем точку взгляда — камера смотрит поверх головы, а не в затылок
-		var lift := 0.8 * clampf((5.5 - distance) / 2.5, 0.0, 1.0)
+		# К стене пружина прижимается даже при дальнем зуме. Поднимаем
+		# взгляд над головой, сохраняя саму камеру перед препятствием.
+		var reach := minf(distance, spring.get_hit_length())
+		var lift := 1.2 * (1.0 - smoothstep(min_distance, 5.5, reach))
 		var goal := t_pos + Vector3.UP * (pivot_height + lift)
 		global_position = global_position.lerp(goal, 1.0 - exp(-follow_sharpness * delta))
 	_apply_rotation()

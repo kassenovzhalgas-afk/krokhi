@@ -102,4 +102,5 @@ func _run_shots() -> void:
 		var rig_n = main.get("rig")
 		if rig_n:
 			print("Dev: камера yaw=%.2f pitch=%.2f dist=%.2f hit=%.2f" % [rig_n.yaw, rig_n.pitch, rig_n.distance, rig_n.spring.get_hit_length()])
+	await Sfx.drain()
 	get_tree().quit()

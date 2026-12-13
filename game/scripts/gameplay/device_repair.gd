@@ -12,7 +12,7 @@ const TIER_CAP := ["ЛЁГКАЯ ПОЛОМКА", "СРЕДНЯЯ ПОЛОМКА
 const MELODY := [0, 2, 4, 2, 0, 4, 7, -1, 5, 4, 2, 4, 0, -1, 7, 5, 4, 2, 4, 5, 7, -1, 4, -1]
 ## Заголовок стрелочного прибора на проверке.
 const METER := {"flashlight": "Яркость фонарика", "nightlight": "Напряжение батареек",
-	"lamp": "Ток через предохранитель", "speaker": "Нагрузка усилителя", "rc": "Обороты мотора",
+	"lamp": "Ток через предохранитель", "speaker": "Нагрузка усилителя", "rc": "Напряжение на моторе",
 	"console": "Напряжение процессора", "garland": "Напряжение на светодиодах", "clock": "Период таймера"}
 
 var main: Node
@@ -101,9 +101,9 @@ func start() -> void:
 	rig.cutscene(Vector3(0, 50, 58), Vector3(0, 6, -14), 0.0)
 	hud.fade_to(0.0, 1.4)
 	hud.show_title(2.6, "КРОХИ  ·  " + TIER_CAP[int(task.get("tier", 0))], WORD.get(id, id.to_upper()), str(task.get("topic", "")))
-	await get_tree().create_timer(1.1).timeout
+	await get_tree().create_timer(1.1, false).timeout
 	await rig.cutscene(sig_cam, sig_look, 2.6)
-	await get_tree().create_timer(0.6).timeout
+	await get_tree().create_timer(0.6, false).timeout
 	var behind := hero.global_position + Vector3(1.5, 6.5, 11.0)
 	await rig.cutscene(behind, hero.global_position + Vector3(0, 1.6, 0), 1.4)
 	await rig.cutscene_release(0.7)
@@ -296,7 +296,7 @@ func _remove() -> void:
 		hero.velocity = Vector3.ZERO
 		_face(socket_pos)
 		Sfx.play("desolder", -6.0, 0.05)
-		await get_tree().create_timer(0.2).timeout
+		await get_tree().create_timer(0.2, false).timeout
 	installed = ""
 	installed_node = null
 	if opts.has(key):
@@ -392,7 +392,7 @@ func _solder_at(p: Vector3, time: float) -> void:
 	hud.hide_prompt()
 	_face(p)
 	anim.soldering = true
-	await get_tree().create_timer(0.4).timeout
+	await get_tree().create_timer(0.4, false).timeout
 	var smoke := Fx.smoke(level, p + Vector3(0, 0.6, 0))
 	Sfx.play("solder", -4.0, 0.05)
 	var glow := level.omni(p + Vector3(0, 1.0, 0), Color(1.0, 0.55, 0.2), 0.0, 8.0)
@@ -400,12 +400,12 @@ func _solder_at(p: Vector3, time: float) -> void:
 		glow.light_energy = randf_range(0.6, 1.6)
 		if i % 2 == 0:
 			Fx.sparks(level, p + Vector3(0, 0.6, 0), 8, 5.0)
-		await get_tree().create_timer(0.25).timeout
+		await get_tree().create_timer(0.25, false).timeout
 	smoke.emitting = false
 	glow.queue_free()
-	get_tree().create_timer(3.0).timeout.connect(smoke.queue_free)
+	get_tree().create_timer(3.0, false).timeout.connect(smoke.queue_free)
 	anim.soldering = false
-	await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(0.2, false).timeout
 	hero.input_enabled = true
 
 
@@ -424,7 +424,7 @@ func _press_test() -> void:
 		var tw := create_tween()
 		tw.tween_property(test_node, "scale", Vector3(s0.x * 1.06, s0.y * 0.72, s0.z * 1.06), 0.08)
 		tw.tween_property(test_node, "scale", s0, 0.25).set_delay(0.2)
-	await get_tree().create_timer(0.3).timeout
+	await get_tree().create_timer(0.3, false).timeout
 	var ok := false
 	match id:
 		"flashlight": ok = await _test_flashlight()
@@ -474,7 +474,7 @@ func _show(cam: Vector3, look: Vector3, time := 0.9) -> void:
 
 
 func _wait(sec: float) -> void:
-	await get_tree().create_timer(sec).timeout
+	await get_tree().create_timer(sec, false).timeout
 
 
 func _on_installed(key: String) -> void:
@@ -886,7 +886,7 @@ func _test_lamp() -> bool:
 			Fx.flash(level, socket_pos + Vector3(0, 12, 0), Color(1.0, 0.7, 0.4), 6.0, 30.0, 0.4)
 			Fx.sparks(level, socket_pos + Vector3(0, 12, 0), 40, 9.0)
 			var sm := Fx.smoke(level, socket_pos + Vector3(0, 14, 0))
-			get_tree().create_timer(2.5).timeout.connect(func(): sm.emitting = false)
+			get_tree().create_timer(2.5, false).timeout.connect(func(): sm.emitting = false)
 			_meter("2 А", 1, "I = 24 Вт / 12 В = 2 А > 1 А")
 			# предохранитель на 1 А сгорел: на его место — сгоревший, на полке — новый такой же
 			var o: Dictionary = opts["fuse_1"]
@@ -908,8 +908,8 @@ func _test_lamp() -> bool:
 			hud.flash(Color(1.0, 0.2, 0.15, 0.5), 0.5)
 			Sfx.play("fail", -4.0)
 			create_tween().tween_method(_lamp_on, 1.0, 0.0, 0.3)
-			_meter("15 А", 1, "в 7 раз больше тока лампы")
-			await hud.say(["СТОП! Светит, но это [b]опасно[/b]. 15 А — в семь раз больше тока лампы.",
+			_meter("2 А", 1, "Номинал 15 А в 7,5 раза выше тока лампы")
+			await hud.say(["СТОП! Светит, но это [b]опасно[/b]. Номинал 15 А в 7,5 раза выше тока лампы.",
 				"Если снова будет замыкание, провод раскалится и сгорит [b]раньше[/b] предохранителя. Поставь поменьше."])
 		"fuse_3":
 			create_tween().tween_method(_lamp_on, 0.0, 1.0, 0.8)
@@ -1001,7 +1001,7 @@ func _test_speaker() -> bool:
 			Sfx.play("zap", -4.0)
 			Fx.sparks(level, Vector3(0, 8, -6), 40, 10.0)
 			var sm := Fx.smoke(level, Vector3(0, 10, -40))
-			get_tree().create_timer(3.0).timeout.connect(func(): sm.emitting = false)
+			get_tree().create_timer(3.0, false).timeout.connect(func(): sm.emitting = false)
 			(fx["amp_led"] as OmniLight3D).light_energy = 3.0
 			_meter("0 Ом", 1, "короткое замыкание")
 			await hud.say(["Пш-ш! Перемычка соединила провода [b]напрямую[/b] — короткое замыкание, 0 Ом.",
@@ -1140,7 +1140,7 @@ func _test_rc() -> bool:
 		_meter("9 В", 1, "6 × 1,5 = 9 В — перегрев!")
 		await hud.say(["Ого, как разогнался! Но 6 × 1,5 = [b]9 вольт[/b] — в полтора раза больше нормы. Моторчик задымился!"])
 		sm.emitting = false
-		get_tree().create_timer(3.0).timeout.connect(sm.queue_free)
+		get_tree().create_timer(3.0, false).timeout.connect(sm.queue_free)
 	else:
 		_meter("6 В", 0, "4 × 1,5 = 6 В · вперёд!")
 		await _wait(0.6)
@@ -1223,7 +1223,7 @@ func _test_console() -> bool:
 		await hud.say(["Ба-бах! Процессору досталось [b]10 вольт[/b] вместо пяти — он перегрелся.",
 			"Ставлю новый процессор. А ты возьми R1 побольше: он должен «забирать» больше напряжения."])
 		sm.emitting = false
-		get_tree().create_timer(3.0).timeout.connect(sm.queue_free)
+		get_tree().create_timer(3.0, false).timeout.connect(sm.queue_free)
 		return false
 	if r1 > 8.0:
 		Sfx.play("dim", -6.0)
@@ -1399,7 +1399,7 @@ func _test_garland() -> bool:
 				create_tween().tween_property(l, "light_energy", 2.2, 0.25).set_delay(i * 0.15)
 				var n: Node3D = st["leds"][i] if i != st["dead"] else installed_node
 				var k := i
-				get_tree().create_timer(k * 0.15).timeout.connect(func():
+				get_tree().create_timer(k * 0.15, false).timeout.connect(func():
 					level.set_core(n, Color(1.0, 0.3, 0.25), 2.0)
 					level.tint_part(n, "dk_led_red", _led_glow())
 					Sfx.play("xylo_%d" % mini(k + 1, 7), -10.0))

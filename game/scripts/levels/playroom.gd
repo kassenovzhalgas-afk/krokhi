@@ -71,11 +71,36 @@ func _ready() -> void:
 			(mi as MeshInstance3D).layers = CEILING_LAYER
 	for n in room.find_children("L_*", "", true, false):
 		_spawn_light(n as Node3D)
+	_setup_covers()
 	_build_lights()
 	_build_probe()
 	_setup_train()
 	_setup_live()
 	_setup_clock_lcd()
+
+
+## Коллизия следует за шарниром детали, в том числе при открытой крышке.
+func attach_box(part: Node3D, size: Vector3, offset: Vector3, yaw := 0.0) -> void:
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	cs.transform = Transform3D(Basis(Vector3.UP, yaw), offset)
+	body.add_child(cs)
+	part.add_child(body)
+
+
+func _setup_covers() -> void:
+	var remote := mark("dev_remote")
+	if remote.has("lid_box") and dyn.has("LID_remote"):
+		var size := _v(remote["lid_box"])
+		var yaw := deg_to_rad(float(remote["yaw"]))
+		var offset := Basis(Vector3.UP, yaw) * Vector3(-2.5, size.y / 2.0, 0)
+		attach_box(dyn["LID_remote"], size, offset, yaw)
+	if dyn.has("LID_flashlight"):
+		attach_box(dyn["LID_flashlight"], Vector3(2.16, 3.9, 3.8), Vector3(0.1, 0, 0))
 
 
 # --- Данные -------------------------------------------------------------------

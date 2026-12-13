@@ -184,13 +184,15 @@ func _build_main() -> void:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_logo = UiFx.WaveText.new("КРОХИ", 178, LOGO_COLORS, 1.9)
 	_logo.centered = false
-	_logo.tilt = 0.05
+	_logo.tilt = 0.022
+	_logo.wave = 3.0
+	_logo.speed = 1.7
 	v.add_child(_logo)
-	var rib := UiFx.Ribbon.new("ЭПИЗОД 1  ·  ДЕТСКАЯ", 23)
+	var rib := UiFx.Ribbon.new("НОЧЬ В ДЕТСКОЙ", 23)
 	rib.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(rib)
 	v.add_child(_spacer(6))
-	var tag := _outlined("Маленькие мастера чинят большие вещи — изнутри.", 27, UiKit.CREAM, 0.6)
+	var tag := _outlined("Девять поломок. Одна ночь до рассвета.", 27, UiKit.CREAM, 0.6)
 	v.add_child(tag)
 	v.add_child(_spacer(30, true))
 	var play := _button("Играть", func(): _on_play(), 50)
@@ -198,9 +200,9 @@ func _build_main() -> void:
 	v.add_child(play)
 	v.add_child(_button("Как играть", func(): show_page("controls", "main"), 38))
 	v.add_child(_button("Настройки", func(): show_page("settings", "main"), 38))
-	v.add_child(_button("Выход", func(): get_tree().quit(), 38))
+	v.add_child(_button("Выход", _quit_game, 38))
 	v.add_child(_spacer(30, true))
-	var foot := _outlined("NIS GameJam 2026  ·  Godot 4.8  ·  модели, звук и код сделаны на джеме", 18, Color(UiKit.DIM, 0.85), 0.4)
+	var foot := _outlined("NIS GameJam 2026     /     Версия %s" % ProjectSettings.get_setting("application/config/version"), 18, Color(UiKit.DIM, 0.85), 0.4)
 	v.add_child(foot)
 	page_root.add_child(v)
 	var hb := UiFx.HintBar.new([[["↑", "↓"], "выбрать"], [["ENTER"], "ок"]], 19)
@@ -255,9 +257,9 @@ func _build_pause() -> void:
 	v.add_child(resume)
 	v.add_child(_button("Как играть", func(): show_page("controls", "pause"), 34))
 	v.add_child(_button("Настройки", func(): show_page("settings", "pause"), 34))
-	v.add_child(_button("Начать эпизод заново", func(): _restart(true), 34))
+	v.add_child(_button("Вернуться в лагерь", func(): _restart(true), 34))
 	v.add_child(_button("Главное меню", func(): _restart(false), 34))
-	v.add_child(_button("Выйти из игры", func(): get_tree().quit(), 34))
+	v.add_child(_button("Выйти из игры", _quit_game, 34))
 	v.add_child(_spacer(20, true))
 	page_root.add_child(v)
 	# справа — живой герой и его реплика
@@ -327,6 +329,12 @@ class BubbleTail extends Control:
 		draw_polyline(PackedVector2Array([Vector2(0, 2), Vector2(30, 34), Vector2(46, 2)]), UiKit.PLUM, 4.0, true)
 
 
+func _quit_game() -> void:
+	hide_all()
+	await Sfx.drain()
+	get_tree().quit()
+
+
 func _restart(skip_menu: bool) -> void:
 	Game.skip_menu_once = skip_menu
 	get_tree().paused = false
@@ -378,7 +386,7 @@ func _build_settings() -> void:
 	var p := _card(880)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 20)
-	var t := UiKit.title("НАСТРОЙКИ", 56, UiKit.CREAM, 1.5)
+	var t := UiKit.title("Настройки", 48, UiKit.CREAM, 1.2, 4)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	# качество: четыре пилюли
@@ -487,6 +495,7 @@ func _slider_row(text: String, key: String, lo := 0.0, hi := 1.0) -> HBoxContain
 			if main and main.get("rig"):
 				main.rig.mouse_sensitivity = 0.0024 * val)
 	s.drag_ended.connect(func(_c: bool): Game.save_settings())
+	s.focus_exited.connect(Game.save_settings)
 	row.add_child(l)
 	row.add_child(s)
 	return row
@@ -526,25 +535,27 @@ class KeyRow extends Control:
 		keys = k
 		text = t
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(390, 46)
+		custom_minimum_size = Vector2(514, 52)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func _draw() -> void:
 		var x := 0.0
+		draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), Color(UiKit.DIM, 0.13), 1.0)
 		for k in keys:
 			var w := UiKit.key_width(k, 16)
 			UiKit.draw_key(self, Rect2(Vector2(x, 5), Vector2(w, 36)), k, 16)
 			x += w + 6.0
-		UiKit.draw_text(self, UiKit.toy(0.6), Vector2(maxf(x + 10.0, 120.0), 31), text, 22, UiKit.CREAM)
+		UiKit.draw_text(self, UiKit.toy(0.6), Vector2(maxf(x + 10.0, 170.0), 31), text, 21, UiKit.CREAM)
 
 
 func _build_controls() -> void:
-	var p := _card(980)
+	var p := _card(1180)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
-	var t := UiKit.title("КАК ИГРАТЬ", 56, UiKit.CREAM, 1.5)
+	var t := UiKit.title("Как играть", 48, UiKit.CREAM, 1.2, 4)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var story := UiKit.label("Глюк переломал всю технику в детской. Ты — кроха-мастер размером с рисинку:\nснимай крышку, залезай внутрь и чини паяльником, проводами и законом Ома.", 22, UiKit.DIM, UiKit.toy(0.45))
+	var story := UiKit.label("Начни с пульта у лагеря. Сними крышку, заберись внутрь и восстанови цепь.\nДед Ом поможет с расчётами. Карта покажет, что чинить дальше.", 22, UiKit.DIM, UiKit.toy(0.45))
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(story)
 	var grid := GridContainer.new()
@@ -553,16 +564,16 @@ func _build_controls() -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	var rows := [
 		[["W", "A", "S", "D"], "ходить"], [["МЫШЬ"], "крутить камеру"],
-		[["КОЛЁСИКО"], "камера ближе / дальше"], [["ПРОБЕЛ"], "прыжок"],
-		[["E"], "взять · припаять · снять крышку"], [["Q"], "бросить то, что несёшь"],
+		[["КОЛЁСИКО"], "приблизить или отдалить"], [["ПРОБЕЛ"], "прыжок · ещё раз в воздухе"],
+		[["E"], "взять, припаять, открыть"], [["Q"], "бросить то, что несёшь"],
 		[["M"], "карта поломок · телепорт"], [["TAB"], "тетрадь с законом Ома"],
-		[["H"], "подсказка"],
+		[["H"], "подсказка Деда Ома"], [["ЛКМ"], "выбрать метку на карте"],
 		[["ENTER"], "следующая реплика"], [["ESC"], "пауза"],
 	]
 	for r in rows:
 		grid.add_child(KeyRow.new(r[0], r[1]))
 	v.add_child(grid)
-	var pad := UiKit.label("Геймпад тоже работает: стик — ходить, A — прыжок, X — действие, B — бросить, крестовина — камера.", 19, UiKit.DIM, UiKit.toy(0.4))
+	var pad := UiKit.label("Стики — движение и обзор     ·     A — прыжок     ·     X — действие     ·     B — бросить\nRB — карта     ·     Крестовина на карте — выбор     ·     Вверх и вниз в игре — масштаб", 19, UiKit.DIM, UiKit.toy(0.4))
 	pad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(pad)
 	var back := _button("Назад", func(): show_page(_back_page), 34)
@@ -597,10 +608,14 @@ func show_page(name_: String, back := "") -> void:
 	c.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(c, "modulate:a", 1.0, 0.22)
+	if name_ == "settings":
+		_refresh_quality()
 	if name_ == "main":
 		_logo.appear = 0.0
 		tw.parallel().tween_property(_logo, "appear", 1.0, 0.9)
 	await get_tree().process_frame
+	if page != name_:
+		return
 	var first := _first_button(pages[name_])
 	if first:
 		first.grab_focus()

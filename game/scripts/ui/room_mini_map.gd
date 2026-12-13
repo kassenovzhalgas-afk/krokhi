@@ -37,7 +37,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if not visible or hud == null or hud.rig == null or world == null:
+	if not is_visible_in_tree() or hud == null or hud.rig == null or world == null:
 		return
 	_yaw = lerp_angle(_yaw, hud.rig.yaw, 1.0 - exp(-10.0 * delta))
 	clip.queue_redraw()
@@ -86,7 +86,9 @@ func _draw_over() -> void:
 	over.draw_arc(c, r + 4.0, 0, TAU, 72, UiKit.PLUM, 9.0, true)
 	over.draw_arc(c, r + 1.0, 0, TAU, 72, Color(1.0, 0.93, 0.8, 0.85), 3.0, true)
 	# метки
-	for it: Dictionary in world.marker_points():
+	var points: Array = world.marker_points()
+	points.sort_custom(func(a, b): return not a.tracked and b.tracked)
+	for it: Dictionary in points:
 		var p := _to_map(Vector2(it["pos"].x, it["pos"].z))
 		var d := p - c
 		var tracked: bool = it.get("tracked", false)
@@ -96,8 +98,13 @@ func _draw_over() -> void:
 		if d.length() > r - 12.0:
 			if not tracked:
 				continue
-			p = c + d.normalized() * (r - 12.0)
-		var rad := 9.0 if tracked else 7.0
+			var heading := d.normalized()
+			p = c + heading * (r - 18.0)
+			var perp := heading.orthogonal() * 6
+			over.draw_colored_polygon(PackedVector2Array([p + heading * 24, p + heading * 10 + perp, p + heading * 10 - perp]), UiKit.CREAM)
+		if tracked and d.length() < 24:
+			p = c + (d.normalized() if d.length() > 0.1 else Vector2.UP) * 24
+		var rad := 10.0 if tracked else 7.0
 		if state == "open" and tracked:
 			var k := fmod(_t * 0.9, 1.0)
 			over.draw_arc(p, rad + 3.0 + k * 12.0, 0, TAU, 24, Color(tc, 0.7 * (1.0 - k)), 2.0, true)
@@ -124,4 +131,4 @@ func _draw_over() -> void:
 	over.draw_colored_polygon(PackedVector2Array([c + fwd * 10.0, c - fwd * 6.0 + nrm * 7.5, c - fwd * 3.0, c - fwd * 6.0 - nrm * 7.5]), col2)
 	# подсказка «M»
 	var kr := Rect2(c + Vector2(r * 0.62, r * 0.6), Vector2(34, 32))
-	UiKit.draw_key(over, kr, "M", 15)
+	UiKit.draw_key(over, kr, "RB" if hud._pad else "M", 15)

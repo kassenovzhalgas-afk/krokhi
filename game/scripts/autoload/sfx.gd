@@ -152,11 +152,21 @@ func play_tv(n: String, vol_db := -9.0) -> void:
 
 
 func stop_all() -> void:
-	music.stop()
-	ambience.stop()
-	tv.stop()
-	for p in _pool:
-		p.stop()
+	for p in get_children():
+		if p is AudioStreamPlayer:
+			p.stop()
+
+
+## Дать аудио-потоку закончить сведение. При --fixed-fps игровое время
+## идёт быстрее системного, поэтому дожидаемся физического времени микшера.
+func drain() -> void:
+	get_tree().paused = true
+	stop_all()
+	var until := Time.get_ticks_msec() + 180
+	while Time.get_ticks_msec() < until:
+		if DisplayServer.get_name() == "headless":
+			OS.delay_msec(8)
+		await get_tree().process_frame
 
 
 ## Громкость шины: 0..1 → дБ.

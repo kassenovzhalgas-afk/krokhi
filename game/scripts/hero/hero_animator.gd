@@ -47,6 +47,10 @@ const HEAD_C := Vector3(0, 1.7, 0)
 var _rest := {}
 var _t := 0.0
 var _phase := 0.0
+var _jump_arc := 0.0
+var _boost_left := 0.0
+var _landing := 0.0
+const BOOST_TIME := 0.34
 var _run := 0.0
 var _air := 0.0
 var _fall := 0.0
@@ -191,11 +195,22 @@ func express(kind: String, sec := 1.5) -> void:
 
 func _on_jumped() -> void:
 	_squash_v += 5.0
+	_landing = 0.0
+	if hero.air_jumping:
+		_boost_left = BOOST_TIME
+		var sparks := Fx.sparks(hero, hero.global_position + Vector3.UP * 0.14,
+				10, 4.2, Color(1.0, 0.73, 0.26))
+		sparks.lifetime = 0.36
+		(sparks.process_material as ParticleProcessMaterial).direction = Vector3.DOWN
+	else:
+		_jump_arc = 0.21
 	if _expr_t <= 0.0:
 		express("surprised", 0.3)
 
 
 func _on_landed(impact: float) -> void:
+	_boost_left = 0.0
+	_landing = 1.0 if impact > 4.0 else 0.0
 	_squash_v -= clampf(impact * 0.2, 0.6, 5.5)
 	if impact > 26.0:
 		express("surprised", 0.35)
@@ -204,21 +219,40 @@ func _on_landed(impact: float) -> void:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	var seated := hero.riding or hero.driving
-	var spd := 0.0 if seated else hero.horizontal_speed()
 	var on_floor := hero.is_on_floor() or seated
 	var k_fast := 1.0 - exp(-12.0 * delta)
 	var k_mid := 1.0 - exp(-7.0 * delta)
+	var spd := hero.get_real_velocity().slide(hero.get_floor_normal()).length() if on_floor and not seated else 0.0
 	var run_goal := clampf(spd / hero.run_speed, 0.0, 1.0) if on_floor else _run * 0.85
 	_run = lerpf(_run, run_goal, k_fast)
-	_air = lerpf(_air, 1.0 if hero.ride_pose == "fly" else (0.0 if on_floor else 1.0), k_fast)
+	_phase = hero.step_phase
+	# В клипе Jump отрыв на 21%, вершина на 50%, касание на 82%.
+	# Повторный толчок плавно возвращает позу к взлёту даже на спуске.
+	var flying := hero.ride_pose == "fly"
+	if seated:
+		_boost_left = 0.0
+		_landing = 0.0
+		_jump_arc = 0.5
+	elif on_floor:
+		_jump_arc = 1.0 - _landing * 0.18
+		_landing = move_toward(_landing, 0.0, delta / 0.16)
+	else:
+		var launch := hero.carry_jump_velocity if hero.carried else hero.jump_velocity
+		if hero.air_jumping:
+			launch *= hero.air_jump_ratio
+		var v := hero.velocity.y
+		var arc := 0.5 - 0.29 * clampf(v / launch, 0.0, 1.0) + 0.32 * clampf(-v / 14.0, 0.0, 1.0)
+		_jump_arc = move_toward(_jump_arc, arc, delta * 4.2) if _air > 0.01 else arc
+	var air_goal := 1.0 if flying or not on_floor else 0.0
+	_air = lerpf(_air, air_goal, 1.0 - exp(-(9.0 if _landing > 0.0 else 17.0) * delta))
+	_boost_left = maxf(0.0, _boost_left - delta) if hero.air_jumping else 0.0
+	var boost := sin(PI * _boost_left / BOOST_TIME)
 	if hero.ride_pose != "":
 		_ride_kind = hero.ride_pose
 	_ride_k = move_toward(_ride_k, 1.0 if hero.ride_pose != "" else 0.0, delta * 5.0)
 	_fall = lerpf(_fall, 1.0 if (not on_floor and hero.velocity.y < -2.0) else 0.0, k_mid)
 	_carry = lerpf(_carry, 1.0 if hero.carried else 0.0, k_mid)
 	_solder = lerpf(_solder, 1.0 if soldering else 0.0, k_mid)
-	if on_floor:
-		_phase = fmod(_phase + spd * delta / hero.step_distance * PI, TAU)
 	# пружина сплющивания/вытягивания (прыжок, приземление)
 	_squash_v += (-240.0 * _squash - 16.0 * _squash_v) * delta
 	_squash = clampf(_squash + _squash_v * delta, -0.28, 0.28)
@@ -229,7 +263,7 @@ func _physics_process(delta: float) -> void:
 	_update_blink(delta)
 	_update_look(delta)
 	if _rig.model:
-		_rig.motion(delta, hero, _phase, _run, _air, _carry, _solder, _squash, _turn, _look)
+		_rig.motion(delta, hero, _jump_arc, _run, _air, _carry, _solder, _squash, _turn, _look, boost)
 		_rig.ride(_ride_kind, _ride_k * _ride_k * (3.0 - 2.0 * _ride_k), _t)
 	_update_face(delta)
 	_update_iron(delta)

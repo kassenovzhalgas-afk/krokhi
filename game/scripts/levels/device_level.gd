@@ -92,9 +92,44 @@ func part(name_: String, pos := Vector3.ZERO, yaw := 0.0, scale_ := 1.0) -> Node
 		return n
 	var n := src.duplicate() as Node3D
 	n.name = name_
-	add_child(n)
 	n.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)).scaled(Vector3.ONE * scale_), pos)
+	add_child(n)
+	# Размеры неподвижных опор из art/build_devkit.py. Сменные детали
+	# перелетают над игроком, поэтому не получают неподвижную стенку.
+	match name_:
+		"pedestal":
+			_pedestal_base(pos)
+		"switch_contacts":
+			# Две пружины с проходимой щелью между ними.
+			for side in [-1.0, 1.0]:
+				block(n.transform * Vector3(side * 6.2, 1.6, 0), Vector3(3, 3.2, 5) * scale_, yaw)
+		"chip555":
+			block(n.transform * Vector3(0, 1.9, 0), Vector3(10, 3.8, 7.8) * scale_, yaw)
+		"regulator":
+			block(n.transform * Vector3(0, 6, 0), Vector3(10, 12, 4.5) * scale_, yaw)
+			block(n.transform * Vector3(0, 15.25, -1.6), Vector3(10, 6.5, 1.3) * scale_, yaw)
+		"crystal":
+			block(n.transform * Vector3(0, 2.2, 0), Vector3(11, 4.4, 4.6) * scale_, yaw)
+		"buzzer":
+			cylinder_block(n.transform * Vector3(0, 2.5, 0), 6.0 * scale_, 5.0 * scale_)
 	return n
+
+
+## Пологая кромка позволяет взойти на подставку обычным шагом.
+func _pedestal_base(pos: Vector3) -> void:
+	var vertices := PackedVector3Array()
+	for i in 24:
+		var edge := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 24.0)
+		vertices.append(edge * 3.55)
+		vertices.append(edge * 2.9 + Vector3.UP * 0.45)
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = vertices
+	var cs := CollisionShape3D.new()
+	cs.shape = hull
+	var base := StaticBody3D.new()
+	base.position = pos
+	base.add_child(cs)
+	add_child(base)
 
 
 ## Невидимое препятствие (коробка) — чтобы герой не проходил сквозь крупные детали.
@@ -105,8 +140,10 @@ func block(center: Vector3, size: Vector3, yaw := 0.0) -> StaticBody3D:
 	box.size = size
 	cs.shape = box
 	b.add_child(cs)
-	add_child(b)
+	# Вносим форму в физический мир сразу на месте. Иначе при входе
+	# в отсек блок батарей успевает вытолкнуть героя к задней стенке.
 	b.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), center)
+	add_child(b)
 	return b
 
 
@@ -118,8 +155,8 @@ func cylinder_block(center: Vector3, r: float, h: float) -> StaticBody3D:
 	c.height = h
 	cs.shape = c
 	b.add_child(cs)
-	add_child(b)
 	b.position = center
+	add_child(b)
 	return b
 
 
