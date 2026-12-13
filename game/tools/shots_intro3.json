@@ -1,0 +1,15 @@
+{"frames": 30, "shots": [
+ {"name": "k_00", "call": "dev_intro", "frames": 60},
+ {"name": "k_01", "press": ["jump"], "frames": 50},
+ {"name": "k_02", "frames": 130},
+ {"name": "k_03", "call": "dev_intro_pick", "args": ["Iskra"], "frames": 120},
+ {"name": "k_04", "press": ["jump"], "frames": 50},
+ {"name": "k_05", "frames": 70},
+ {"name": "k_06", "frames": 230},
+ {"name": "k_07", "call": "dev_intro", "frames": 40},
+ {"name": "k_08", "press": ["jump"], "frames": 50},
+ {"name": "k_09", "frames": 130},
+ {"name": "k_10", "call": "dev_intro_cancel", "frames": 6},
+ {"name": "k_11", "frames": 150},
+ {"name": "k_end", "frames": 3}
+]}

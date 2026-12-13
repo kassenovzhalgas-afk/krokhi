@@ -1,0 +1,7 @@
+{"frames": 30, "shots": [
+ {"name": "top_0", "call": "dev_room", "frames": 40},
+ {"name": "top_1", "cam": [-22, 160, 101], "look": [-22, 0, 100], "frames": 20},
+ {"name": "top_2", "cam": [-19.8, 2.65, 79.8], "look": [-19.8, 3.5, 140], "frames": 20},
+ {"name": "top_3", "cam": [-22, 30, 60], "look": [-22, 5, 110], "frames": 20},
+ {"name": "top_end", "frames": 5}
+]}

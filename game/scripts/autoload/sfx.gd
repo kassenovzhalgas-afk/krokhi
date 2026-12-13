@@ -32,7 +32,7 @@ func _ready() -> void:
 		var s: AudioStream = load(DIR + n + ".wav")
 		if s:
 			streams[n] = s
-	for n in ["music_lullaby", "cartoon", "ambience_room", "train_chug", "zip_whirr", "hydraulic", "car_engine", "toy_motor"]:
+	for n in ["music_lullaby", "cartoon", "ambience_room", "train_chug", "zip_whirr", "hydraulic", "car_engine", "toy_motor", "villain_drone"]:
 		_loop(streams.get(n))
 	for i in 14:
 		_pool.append(_player("SFX"))

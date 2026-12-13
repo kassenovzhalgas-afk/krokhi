@@ -1,0 +1,5 @@
+{"frames": 30, "shots": [
+ {"name": "map0_a", "call": "dev_room", "frames": 30},
+ {"name": "map0_b", "call": "dev_map", "args": [true], "frames": 40},
+ {"name": "map0_end", "frames": 3}
+]}

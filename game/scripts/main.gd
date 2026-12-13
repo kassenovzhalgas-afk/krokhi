@@ -10,6 +10,8 @@ var hud: Hud
 var episode: Episode1
 var menu: Menu
 var select: HeroSelect
+var intro: IntroCutscene
+var intro_seen := false        ## катсцена с Глюком — один раз за запуск, дальше сразу выбор крохи
 ## Открытый мир: детская (1 = 1 см). «Внутри устройства» — свой уровень (пульт: 1 = 1 мм).
 var playroom: Playroom
 var area := "room"
@@ -104,8 +106,31 @@ func _process(delta: float) -> void:
 			_perf_checks = 2
 
 
-## «Играть» → экран выбора крохи → интро эпизода.
+## «Играть» → катсцена с Глюком (внутри неё — выбор крохи) → детская.
 func _on_play() -> void:
+	if select or intro:
+		return
+	if intro_seen:
+		_open_select_only()
+		return
+	intro = IntroCutscene.new()
+	intro.name = "Intro"
+	add_child(intro)
+	intro.setup(self)
+	intro.finished.connect(_on_intro_finished)
+	intro.cancelled.connect(_on_select_cancelled)
+	intro.play()
+
+
+func _on_intro_finished(id: String) -> void:
+	intro = null
+	intro_seen = true
+	Game.select_hero(id)
+	_start_room()
+
+
+## Старый путь без катсцены: сразу экран выбора.
+func _open_select_only() -> void:
 	if select:
 		return
 	select = HeroSelect.new()
@@ -127,6 +152,7 @@ func _on_hero_confirmed(id: String) -> void:
 
 
 func _on_select_cancelled() -> void:
+	intro = null
 	if select:
 		select.close()
 		select = null
@@ -440,7 +466,36 @@ func dev_select(id := "") -> void:
 	mode = "menu"
 	hero.input_enabled = false
 	menu.hide_all()
+	_open_select_only()
+
+
+func dev_intro() -> void:
+	intro_seen = false
+	mode = "menu"
+	hero.input_enabled = false
+	menu.hide_all()
 	_on_play()
+
+
+func dev_intro_pick(id: String) -> void:
+	if intro and intro.select:
+		var s := intro.select
+		s.busy = false
+		s.select(HeroSelect.IDS.find(id))
+		s.busy = false
+		s._confirm()
+
+
+func dev_intro_cancel() -> void:
+	if intro and intro.select:
+		intro.select.busy = false
+		intro.select._cancel()
+
+
+func dev_intro_skip() -> void:
+	if intro:
+		intro._skip = true
+		intro._skip_now()
 
 
 func dev_select_step(d: int) -> void:

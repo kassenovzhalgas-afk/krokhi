@@ -29,6 +29,10 @@ var right := Vector3.RIGHT      # «вправо» на экране
 var cam_pos := Vector3.ZERO
 var busy := true
 var hover := -1
+var title := "ВЫБЕРИ КРОХУ"
+var title_size := 76
+var blend := 1.5                ## за сколько камера перелетает к героям
+var look_override := Vector3.INF   ## если задано — все трое смотрят туда (катсцена)
 var _t := 0.0
 var _step_ms := 0
 var _look := Vector3.ZERO
@@ -76,9 +80,9 @@ func open() -> void:
 	_apply_card(false)
 	_look = center + Vector3.UP * 1.38 - right * CAM_SHIFT
 	_pan = (index - 1) * CAM_PAN
-	rig.cutscene(cam_pos + right * _pan, _look + right * _pan, 1.5, cam_pos.distance_to(_look))
+	rig.cutscene(cam_pos + right * _pan, _look + right * _pan, blend, cam_pos.distance_to(_look))
 	if rig.cut_cam:
-		create_tween().tween_property(rig.cut_cam, "fov", CAM_FOV, 1.5).set_trans(Tween.TRANS_SINE)
+		create_tween().tween_property(rig.cut_cam, "fov", CAM_FOV, blend).set_trans(Tween.TRANS_SINE)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# интерфейс появляется по частям
 	ui.modulate.a = 0.0
@@ -253,7 +257,9 @@ func _update_actor(a: Dictionary, i: int, delta: float) -> void:
 		a.wander_in = randf_range(1.0, 2.6)
 		a.wander = Vector2(randf_range(-0.22, 0.22), randf_range(-0.06, 0.05)) if randf() < 0.55 else Vector2.ZERO
 	var look := Vector2.ZERO
-	if sel or busy and a.mood_t <= 0.0:
+	if look_override != Vector3.INF:
+		look = _look_at(a, look_override)
+	elif sel or busy and a.mood_t <= 0.0:
 		look = _look_at(a, cam_pos + Vector3.UP * 0.2) * 0.8 + (a.wander as Vector2)
 	else:
 		var other := actors[index].root as Node3D
@@ -492,7 +498,7 @@ func _build_ui() -> void:
 	col.add_theme_constant_override("separation", 6)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(col)
-	header = UiFx.WaveText.new("ВЫБЕРИ КРОХУ", 76, [Color(1.0, 0.93, 0.8)], 1.6)
+	header = UiFx.WaveText.new(title, title_size, [Color(1.0, 0.93, 0.8)], 1.6)
 	header.centered = false
 	col.add_child(header)
 	var sub := UiKit.label("Кто будет чинить детскую после Глюка?", 27, UiKit.DIM, UiKit.toy(0.55))

@@ -1,0 +1,20 @@
+{"frames": 30, "shots": [
+ {"name": "m_00", "call": "dev_intro", "frames": 200},
+ {"name": "m_01", "frames": 60},
+ {"name": "m_02", "frames": 50},
+ {"name": "m_03", "frames": 50},
+ {"name": "m_04", "frames": 50},
+ {"name": "m_05", "frames": 50},
+ {"name": "m_06", "frames": 40},
+ {"name": "m_07", "frames": 100},
+ {"name": "m_08", "call": "dev_intro_pick", "args": ["Volt"], "frames": 60},
+ {"name": "m_09", "frames": 100},
+ {"name": "m_10", "frames": 120},
+ {"name": "m_11", "frames": 60},
+ {"name": "m_12", "frames": 400},
+ {"name": "m_13", "frames": 60},
+ {"name": "m_14", "frames": 60},
+ {"name": "m_15", "frames": 60},
+ {"name": "m_16", "frames": 60},
+ {"name": "m_end", "frames": 5}
+]}

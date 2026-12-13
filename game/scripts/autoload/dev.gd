@@ -67,7 +67,7 @@ func _run_shots() -> void:
 		for i in frames:
 			if i == jump_frame:
 				Input.action_press("jump")
-			elif i == jump_frame + 14:
+			elif jump_frame >= 0 and i == jump_frame + 14:
 				Input.action_release("jump")
 			if shot.has("cam_rel") and hero:
 				var hp := hero.get_global_transform_interpolated().origin
