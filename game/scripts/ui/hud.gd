@@ -452,39 +452,31 @@ class KeyHints extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var width := 308.0 if pad else size.x
-		var frame := Rect2(0, 0, width, size.y)
-		UiKit.round_rect(self, Rect2(0, 4, width, size.y), 22, Color("#120c2540"))
-		UiKit.round_rect(self, frame, 22, Color("#1b142edb"))
-		var y := 13.0
-		var f := UiKit.toy(0.72)
+		# без плашки: клавиши слева, белые подписи с обводкой справа от них
+		var y := 0.0
+		var f := UiKit.toy(0.7)
 		for row in rows:
-			var height := 60.0 if row.size() > 2 else 44.0
-			var mid := y + height * 0.5
-			var x := width - 18
+			var edge := 66.0 if pad else 150.0
+			var x := edge
 			var keys: Array = row[0]
-			var highlight := 0.0
-			if y > 14:
-				draw_line(Vector2(19, y), Vector2(x, y), Color("#f9e7ff1c"), 1)
 			for i in range(keys.size() - 1, -1, -1):
 				var key: String = keys[i]
 				if key == "~wheel" and not pad:
-					_draw_mouse(Vector2(x - 25, mid - 17))
+					_draw_mouse(Vector2(x - 24, y))
 					continue
 				var glyph: String = PAD.get(key, key) if pad else key
-				var w := UiKit.key_width(glyph, 15)
-				var press: float = _press.get(key, 0.0)
+				var w := UiKit.key_width(glyph, 14)
+				var p: float = _press.get(key, 0.0)
 				if pad and key == "W":
-					press = Input.get_vector("move_left", "move_right", "move_forward", "move_back").length()
-				highlight = maxf(highlight, press)
+					p = Input.get_vector("move_left", "move_right", "move_forward", "move_back").length()
 				x -= w
-				UiKit.draw_key(self, Rect2(x, mid - 16, w, 31), glyph, 15, press, press)
-				x -= 6
-			var base := mid + (-2 if row.size() > 2 else 7)
-			UiKit.draw_text(self, f, Vector2(20, base), row[1], 21, UiKit.CREAM.lerp(UiKit.AMBER, highlight))
+				UiKit.draw_key(self, Rect2(x, y, w, 33), glyph, 14, p, p)
+				x -= 5
+			UiKit.draw_text(self, f, Vector2(edge + 14, y + (14 if row.size() > 2 else 23)), row[1], 19, UiKit.CREAM, 5)
 			if row.size() > 2:
-				UiKit.draw_text(self, UiKit.toy(0.48), Vector2(20, mid + 19), row[2], 16, UiKit.DIM)
-			y += height
+				UiKit.draw_text(self, f, Vector2(edge + 14, y + 34), row[2], 16, UiKit.CREAM, 5)
+				y += 8
+			y += 42
 
 	func _draw_mouse(p: Vector2) -> void:
 		UiKit.round_rect(self, Rect2(p - Vector2(2, 2), Vector2(28, 38)), 14, UiKit.PLUM)
@@ -502,7 +494,7 @@ func set_riding(on: bool) -> void:
 
 func _build_hints() -> void:
 	hints = KeyHints.new()
-	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(36, -36), Vector2(360, 306))
+	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(30, -26), Vector2(340, 260))
 	_refresh_hints()
 	game_ui.add_child(hints)
 
@@ -512,19 +504,20 @@ func _refresh_hints() -> void:
 	var rows: Array
 	if mode == "room" and riding:
 		# на ховерборде: лететь, прыжок, турбо, сойти
-		rows = [[move, "Лететь"], [["ПРОБЕЛ"], "Прыжок"], [["SHIFT"], "Турбо"],
+		rows = [[move, "Левый стик" if _pad else "Лететь"], [["ПРОБЕЛ"], "Прыжок"], [["SHIFT"], "Турбо"],
 			[["F"], "Сойти с доски"], [["E"], "Действие"], [["M"], "Карта"]]
 	else:
-		rows = [[move, "Движение"], [["ПРОБЕЛ"], "Прыжок", "Ещё раз в воздухе"], [["E"], "Действие"]]
+		rows = [[move, "Левый стик" if _pad else "Движение"],
+			[["ПРОБЕЛ"], "Прыжок", "Ещё раз в воздухе"], [["E"], "Действие"]]
 		if mode == "room":
 			rows.append([["F"], "Ховерборд"])
-		rows.append([["~wheel"], "Масштаб"])
+		rows.append([["~wheel"], "Ближе / дальше"])
 		rows.append([["M"], "Карта"] if mode == "room" else [["H"], "Подсказка"])
 		rows.append([["TAB"], "Тетрадь"] if mode == "episode" and notebook_unlocked else [["ESC"], "Пауза"])
-	# высота рамки по числу строк (строка с пояснением выше), низ прижат к углу
-	var h := 26.0
+	# высота по числу строк (строка с пояснением выше), низ прижат к углу
+	var h := 0.0
 	for r in rows:
-		h += 60.0 if r.size() > 2 else 44.0
+		h += 50.0 if r.size() > 2 else 42.0
 	hints.custom_minimum_size.y = h
 	hints.offset_top = hints.offset_bottom - h
 	hints.rows = rows
