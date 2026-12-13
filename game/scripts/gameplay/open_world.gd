@@ -136,7 +136,7 @@ func start() -> void:
 	busy = false
 	hud.set_mode("room")
 	hero.input_enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.resume_camera()
 	refresh_snapshot()
 	if not Progress.tutorial_done:
 		_tutorial_begin()

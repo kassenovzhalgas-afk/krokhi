@@ -96,7 +96,7 @@ func start() -> void:
 	busy = true
 	hero.input_enabled = false
 	hero.velocity = Vector3.ZERO
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.resume_camera()
 	await get_tree().process_frame
 	rig.cutscene(Vector3(0, 50, 58), Vector3(0, 6, -14), 0.0)
 	hud.fade_to(0.0, 1.4)
@@ -1189,7 +1189,7 @@ func _build_console() -> void:
 	level.wire(PackedVector3Array([Vector3(-2.8, 0.6, 0), Vector3(0, 0.8, -1), Vector3(2.8, 0.6, 0)]), 0.6, Color(0.95, 0.7, 0.1))
 	level.wire(PackedVector3Array([Vector3(0, 0.8, -1), Vector3(0, 0.8, -14), Vector3(0, 2, -22)]), 0.6, Color(0.95, 0.7, 0.1))
 	level.wire(PackedVector3Array([Vector3(13.2, 0.6, 0), Vector3(20, 0.8, 4), Vector3(28, 0.8, 4)]), 0.6, Color(0.05, 0.05, 0.06))
-	level.label("⏚", Vector3(30, 4, 4), 80)
+	level.label("0 В", Vector3(30, 4, 4), 64)
 	level.label("U = 12 · R2 / (R1 + R2)", Vector3(0, 46, -62), 90, Color(0.6, 0.85, 1.0), 0.09, false)
 	level.part("bin", bin_pos)
 	level.cylinder_block(bin_pos + Vector3(0, 3.5, 0), 5.3, 7.0)

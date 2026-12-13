@@ -4,9 +4,21 @@
 
 Глюк сломал девять приборов в детской. Выбери Искру, Стеллу или Вольта, прыгни на пульт у лагеря и заберись под крышку. Внутри придётся припаять провод, рассчитать сопротивление и нажать POWER собственным весом. Если всё верно, в комнате заработает телевизор.
 
-## [Скачать игру для компьютера](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest)
+## [Скачать игру для Windows, Mac и Linux · Krokhi.html](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi.html)
 
-Войдите в GitHub под учётной записью с доступом к закрытому репозиторию NIS GameJam. Для большинства компьютеров с Windows подходит первая строка. На Mac один архив подходит для обоих типов процессора.
+Один файл для компьютера. Войдите в GitHub под учётной записью с доступом к закрытому репозиторию NIS GameJam.
+
+1. Скачайте `Krokhi.html` по ссылке выше.
+2. Откройте файл из «Загрузок» в актуальной версии **Chrome** или **Edge** с поддержкой WebGL 2. Дождитесь главного меню.
+3. Когда появится подсказка, щёлкните внутри игры, чтобы управлять камерой.
+
+После скачивания можно играть без интернета. Устанавливать игру, запускать `.exe` или `.app` и менять настройки защиты не нужно. Прогресс браузерной версии хранится отдельно от сохранений настольного приложения.
+
+[Проверочная сумма HTML-файла](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi.html.sha256)
+
+## [Другие сборки для компьютера](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest)
+
+У приложения для Windows нет подписи издателя. Версия для Mac подписана локально и не проходила проверку Apple. Если система предупреждает о запуске, оставьте защиту включённой и откройте [браузерную версию](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi.html).
 
 | Система | Скачать | Что открыть после распаковки |
 | --- | --- | --- |
@@ -16,9 +28,9 @@
 | Windows на ARM | [Windows ARM64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Windows-ARM64.zip) | `Krokhi.exe` |
 | Linux на ARM | [Linux ARM64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Linux-ARM64.tar.gz) | `./Krokhi` |
 
-Сборки самостоятельные. Устанавливать редактор Godot не нужно. На первом запуске игра готовит графические эффекты, поэтому меню может появиться с задержкой. Версия для Mac подписана локально и не прошла нотариальную проверку Apple. Windows и macOS могут показать предупреждение при запуске. Для телефонов сборок нет.
+Распакуйте выбранный архив целиком. Редактор Godot не нужен. На первом запуске подготовка графики может занять некоторое время. Версии для телефона нет.
 
-[Контрольные суммы SHA‑256](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/SHA256SUMS.txt)
+[Контрольные суммы архивов SHA‑256](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/SHA256SUMS.txt)
 
 ## Как устроена игра
 
@@ -49,6 +61,17 @@
 ## Запуск из исходников
 
 Откройте `game/project.godot` в обычной версии Godot 4.8 и нажмите F5. Модели уже включены в проект.
+
+Для браузерной версии нужны Godot 4.8 stable, его официальные шаблоны экспорта и Python 3. Запустите из корня проекта.
+
+```sh
+mkdir -p build/web
+godot --headless --editor --path game --import
+godot --headless --path game --export-release Web
+python3 tools/web/package.py
+```
+
+Откройте `build/release/Krokhi.html` с диска в Chrome без сети. Проверьте меню, выбор героя, захват мыши по щелчку, карту и вход в пульт. Упаковщик встраивает движок, ресурсы, звук и лицензии в один файл. Он проверяет структуру загрузчика Godot 4.8 перед заменой сетевых запросов.
 
 Для сборки пяти архивов на Mac установите шаблоны экспорта Godot 4.8 и запустите `GODOT=/путь/к/Godot bash tools/export_desktop.sh`. Готовые файлы и контрольные суммы будут в `build/release/`.
 

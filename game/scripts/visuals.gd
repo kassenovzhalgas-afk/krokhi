@@ -16,29 +16,29 @@ static func make_environment(quality: int) -> Environment:
 	e.background_color = BG
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = AMBIENT
-	e.ambient_light_energy = 0.4
+	e.ambient_light_energy = 0.55 if OS.has_feature("web") else 0.4
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = 1.08
 
 	# Контактные тени — «игрушки» стоят на плате, а не висят.
-	e.ssao_enabled = quality >= Game.Quality.MEDIUM
+	e.ssao_enabled = not OS.has_feature("web") and quality >= Game.Quality.MEDIUM
 	e.ssao_radius = 1.4
 	e.ssao_intensity = 2.4
 	e.ssao_power = 1.5
 	e.ssao_detail = 0.5
 	e.ssao_light_affect = 0.25
-	e.ssil_enabled = quality >= Game.Quality.HIGH
+	e.ssil_enabled = not OS.has_feature("web") and quality >= Game.Quality.HIGH
 	e.ssil_radius = 4.0
 	e.ssil_intensity = 1.0
-	e.ssr_enabled = quality >= Game.Quality.HIGH
+	e.ssr_enabled = not OS.has_feature("web") and quality >= Game.Quality.HIGH
 	e.ssr_max_steps = 64
 	e.ssr_fade_in = 0.12
 	e.ssr_fade_out = 2.5
 	e.ssr_depth_tolerance = 0.25
 
-	e.sdfgi_enabled = quality >= Game.Quality.HIGH
+	e.sdfgi_enabled = not OS.has_feature("web") and quality >= Game.Quality.HIGH
 	e.sdfgi_use_occlusion = true
 	e.sdfgi_min_cell_size = 0.08
 	e.sdfgi_cascades = 5
@@ -68,7 +68,7 @@ static func make_environment(quality: int) -> Environment:
 	e.fog_sky_affect = 0.0
 
 	# Объёмный туман — лучи от ламп и тёплого света из окна.
-	e.volumetric_fog_enabled = quality >= Game.Quality.HIGH
+	e.volumetric_fog_enabled = not OS.has_feature("web") and quality >= Game.Quality.HIGH
 	e.volumetric_fog_density = 0.0012
 	e.volumetric_fog_albedo = Color(0.85, 0.75, 1.0)
 	e.volumetric_fog_emission = HAZE * 0.0
@@ -87,10 +87,10 @@ static func make_environment(quality: int) -> Environment:
 static func make_camera_attributes(quality: int) -> CameraAttributesPractical:
 	var a := CameraAttributesPractical.new()
 	# Миниатюра: ближний передний план и даль мягко размыты.
-	a.dof_blur_far_enabled = quality >= Game.Quality.MEDIUM
+	a.dof_blur_far_enabled = not OS.has_feature("web") and quality >= Game.Quality.MEDIUM
 	a.dof_blur_far_distance = 16.0
 	a.dof_blur_far_transition = 40.0
-	a.dof_blur_near_enabled = quality >= Game.Quality.HIGH
+	a.dof_blur_near_enabled = not OS.has_feature("web") and quality >= Game.Quality.HIGH
 	a.dof_blur_near_distance = 3.2
 	a.dof_blur_near_transition = 2.4
 	a.dof_blur_amount = 0.085
@@ -102,7 +102,7 @@ static func make_camera_attributes(quality: int) -> CameraAttributesPractical:
 static func tune_room(e: Environment, a: CameraAttributesPractical, quality: int) -> void:
 	e.background_color = Color(0.02, 0.02, 0.06)
 	e.ambient_light_color = Color(0.42, 0.30, 0.66)
-	e.ambient_light_energy = 0.34
+	e.ambient_light_energy = 0.52 if OS.has_feature("web") else 0.34
 	e.tonemap_exposure = 1.12
 	e.ssao_radius = 3.2
 	e.ssao_intensity = 2.2

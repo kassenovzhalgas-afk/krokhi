@@ -43,7 +43,11 @@ common/physics_interpolation=true
 
 [rendering]
 
+renderer/rendering_method.web="gl_compatibility"
 anti_aliasing/quality/use_taa=true
+anti_aliasing/quality/use_taa.web=false
+lights_and_shadows/directional_shadow/size.web=2048
+lights_and_shadows/positional_shadow/atlas_size.web=2048
 camera/depth_of_field/depth_of_field_bokeh_shape=2
 camera/depth_of_field/depth_of_field_bokeh_quality=3
 lights_and_shadows/directional_shadow/size=8192

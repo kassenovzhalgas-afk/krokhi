@@ -36,7 +36,7 @@ func _ready() -> void:
 	vp.size = Vector2i(540, 660) if full_body else Vector2i(RES, RES)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_4X
+	vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(vp)
 	var env := Environment.new()

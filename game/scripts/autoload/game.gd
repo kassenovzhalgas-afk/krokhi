@@ -92,6 +92,8 @@ func set_quality(level: int) -> void:
 
 ## Первый запуск: качество по видеокарте (встроенной — пониже, чтобы было плавно).
 func guess_quality() -> int:
+	if OS.has_feature("web"):
+		return Quality.MEDIUM
 	var gpu := RenderingServer.get_video_adapter_name().to_lower()
 	if gpu.contains("uhd") or gpu.contains("hd graphics") or gpu.contains("intel(r) graphics"):
 		return Quality.LOW
@@ -122,7 +124,7 @@ func apply_settings() -> void:
 	Sfx.set_bus_linear("Music", float(settings["music"]))
 	Sfx.set_bus_linear("SFX", float(settings["sfx"]))
 	Sfx.set_bus_linear("Ambience", float(settings["ambience"]))
-	if not Dev.is_shooting():
+	if not Dev.is_shooting() and not OS.has_feature("web"):
 		var fs: bool = settings["fullscreen"]
 		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fs else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != mode:
@@ -130,6 +132,16 @@ func apply_settings() -> void:
 
 
 # --- Управление ---------------------------------------------------------
+
+## Вкладка может захватить курсор только по реальному нажатию пользователя.
+func resume_camera() -> void:
+	if OS.has_feature("web"):
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			print("KROKHI_CLICK")
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 
 func _setup_input() -> void:
 	_keys("move_forward", [KEY_W, KEY_UP])

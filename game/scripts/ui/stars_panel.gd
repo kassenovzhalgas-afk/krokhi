@@ -191,7 +191,7 @@ func close() -> void:
 	await tw.finished
 	visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.resume_camera()
 	closed.emit()
 
 
