@@ -1,14 +1,11 @@
 class_name Menu
 extends CanvasLayer
-## Главное меню, пауза, настройки и «Как играть» — в мультяшном стиле больших приключений:
-## пухлый прыгающий логотип, кнопки-наклейки на пружинках, искорки, размытый фон под паузой,
-## в паузе — живой герой с репликой. Строится кодом.
+## Главное меню, пауза, настройки и управление. В главном меню камера
+## облетает детскую, остальным страницам фон размывает общий экранный слой.
 
 signal play_pressed
 
 const QUALITY_NAMES := ["Низкое", "Среднее", "Высокое", "Ультра"]
-const LOGO_COLORS := [Color(1.0, 0.83, 0.36), Color(1.0, 0.72, 0.29), Color(1.0, 0.62, 0.29), Color(1.0, 0.54, 0.36), Color(1.0, 0.48, 0.43)]
-
 var root: Control
 var dim_bg: ColorRect
 var blur_bg: ColorRect
@@ -24,7 +21,9 @@ var _pause_name: Label
 var _pause_quip: Label
 var _pause_bubble: PanelContainer
 var _pause_tail: Control
-var _logo: UiFx.WaveText
+var _logo: OpeningArt.Wordmark
+var _page_tween: Tween
+var _return_focus: Button
 
 
 func _ready() -> void:
@@ -144,9 +143,9 @@ func _outlined(text: String, size: int, color := UiKit.CREAM, emb := 0.5) -> Lab
 func _left_shade(w := 1150.0) -> TextureRect:
 	var shade := TextureRect.new()
 	var g := Gradient.new()
-	g.set_color(0, Color(0.05, 0.02, 0.1, 0.72))
+	g.set_color(0, Color(0.055, 0.033, 0.14, 0.92))
 	g.set_color(1, Color(0.05, 0.02, 0.1, 0.0))
-	g.add_point(0.5, Color(0.05, 0.02, 0.1, 0.42))
+	g.add_point(0.5, Color(0.068, 0.046, 0.15, 0.66))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.width = 256
@@ -169,51 +168,56 @@ func _add_page(name_: String, c: Control) -> void:
 # ------------------------------------------------------------------ главное меню
 
 func _build_main() -> void:
-	var page_root := Control.new()
-	page_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	page_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	page_root.add_child(_left_shade())
-	UiFx.sparkles(page_root, Rect2(0, 0, 1920, 1080), 36)
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	v.offset_left = 96
-	v.offset_right = 96 + 820
-	v.offset_top = 56
-	v.offset_bottom = -54
-	v.add_theme_constant_override("separation", 2)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_logo = UiFx.WaveText.new("КРОХИ", 178, LOGO_COLORS, 1.9)
-	_logo.centered = false
-	_logo.tilt = 0.022
-	_logo.wave = 3.0
-	_logo.speed = 1.7
-	v.add_child(_logo)
-	var rib := UiFx.Ribbon.new("НОЧЬ В ДЕТСКОЙ", 23)
-	rib.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	v.add_child(rib)
-	v.add_child(_spacer(6))
-	var tag := _outlined("Девять поломок. Одна ночь до рассвета.", 27, UiKit.CREAM, 0.6)
-	v.add_child(tag)
-	v.add_child(_spacer(30, true))
-	var play := _button("Играть", func(): _on_play(), 50)
-	play.name = "Play"
-	v.add_child(play)
-	v.add_child(_button("Как играть", func(): show_page("controls", "main"), 38))
-	v.add_child(_button("Настройки", func(): show_page("settings", "main"), 38))
-	v.add_child(_button("Выход", _quit_game, 38))
-	v.add_child(_spacer(30, true))
-	var foot := _outlined("NIS GameJam 2026     /     Версия %s" % ProjectSettings.get_setting("application/config/version"), 18, Color(UiKit.DIM, 0.85), 0.4)
-	v.add_child(foot)
-	page_root.add_child(v)
-	var hb := UiFx.HintBar.new([[["↑", "↓"], "выбрать"], [["ENTER"], "ок"]], 19)
+	var home := Control.new()
+	home.set_anchors_preset(Control.PRESET_FULL_RECT)
+	home.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home.add_child(_left_shade(1240))
+	var column := Control.new()
+	column.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	column.offset_left = 104
+	column.offset_right = 794
+	column.offset_top = -445
+	column.offset_bottom = 400
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home.add_child(column)
+	_logo = OpeningArt.Wordmark.new()
+	column.add_child(_logo)
+	var actions := [
+		["Играть", "play", _on_play],
+		["Как играть", "book", show_page.bind("controls", "main")],
+		["Настройки", "sliders", show_page.bind("settings", "main")],
+		["Выход", "exit", _quit_game],
+	]
+	var keys: Array[Button] = []
+	for i in actions.size():
+		var action: Array = actions[i]
+		var b := OpeningArt.MenuKey.new(action[0], action[1], 378, i == 0)
+		b.name = "Play" if i == 0 else action[1]
+		b.position = Vector2(27, 388 if i == 0 else 510 + 82 * (i - 1))
+		var run: Callable = action[2]
+		b.pressed.connect(func():
+			Sfx.play("ui_select", -6.0)
+			run.call())
+		column.add_child(b)
+		keys.append(b)
+	for i in keys.size():
+		keys[i].focus_neighbor_top = keys[i].get_path_to(keys[posmod(i - 1, keys.size())])
+		keys[i].focus_neighbor_bottom = keys[i].get_path_to(keys[(i + 1) % keys.size()])
+	var foot := UiKit.label("NIS GameJam 2026     ·     v%s" % ProjectSettings.get_setting("application/config/version"), 19, UiKit.DIM, UiKit.toy(0.5))
+	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	foot.offset_left = 132
+	foot.offset_top = -78
+	foot.offset_bottom = -40
+	home.add_child(foot)
+	var hb := OpeningArt.Legend.new([[["↑", "↓"], "Выбрать"], [["ENTER"], "Открыть"]], [[["↑", "↓"], "Выбрать"], [["A"], "Открыть"]])
 	hb.align_right = true
 	hb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hb.offset_left = -hb.custom_minimum_size.x - 70
-	hb.offset_right = -70
-	hb.offset_top = -86
-	hb.offset_bottom = -42
-	page_root.add_child(hb)
-	_add_page("main", page_root)
+	hb.offset_left = -600
+	hb.offset_right = -80
+	hb.offset_top = -82
+	hb.offset_bottom = -38
+	home.add_child(hb)
+	_add_page("main", home)
 
 
 func _on_play() -> void:
@@ -594,6 +598,11 @@ func hide_all() -> void:
 
 
 func show_page(name_: String, back := "") -> void:
+	var restore := page in ["settings", "controls"] and name_ == _back_page
+	if name_ in ["settings", "controls"]:
+		_return_focus = get_viewport().gui_get_focus_owner() as Button
+	if _page_tween:
+		_page_tween.kill()
 	if back != "":
 		_back_page = back
 	for k in pages:
@@ -605,15 +614,21 @@ func show_page(name_: String, back := "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var c: Control = pages[name_]
 	c.modulate.a = 0.0
-	var tw := create_tween()
+	_page_tween = create_tween()
+	var tw := _page_tween
 	tw.tween_property(c, "modulate:a", 1.0, 0.22)
 	if name_ == "settings":
 		_refresh_quality()
-	if name_ == "main":
+	if name_ == "main" and restore:
+		_logo.appear = 1.0
+	elif name_ == "main":
 		_logo.appear = 0.0
 		tw.parallel().tween_property(_logo, "appear", 1.0, 0.9)
 	await get_tree().process_frame
-	if page != name_:
+	if page != name_ or tw != _page_tween:
+		return
+	if restore and is_instance_valid(_return_focus) and _return_focus.is_visible_in_tree():
+		_return_focus.grab_focus()
 		return
 	var first := _first_button(pages[name_])
 	if first:
@@ -622,7 +637,9 @@ func show_page(name_: String, back := "") -> void:
 
 func _first_button(n: Node) -> Button:
 	for c in n.get_children():
-		if c is Button and c.visible:
+		if c is CanvasItem and not c.visible:
+			continue
+		if c is Button and not c.disabled and c.focus_mode != Control.FOCUS_NONE:
 			return c
 		var r := _first_button(c)
 		if r:
@@ -635,7 +652,7 @@ func is_open() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("pause"):
+	if not (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
 		return
 	if page in ["settings", "controls"]:
 		show_page(_back_page)

@@ -11,23 +11,20 @@ const DEFAULT_HERO := "Iskra"
 const HERO_INFO := {
 	"Iskra": {
 		"acc": "Искру",
-		"tag": "Горячая голова",
-		"desc": "Бесёнок из блока питания. Паяльник у неё всегда горячий, а искры она не боится — сама искра.",
-		"traits": ["смелая", "паяльщица", "огонёк"],
+		"tag": "Мастер пайки",
+		"desc": "За работой поёт. Если вдруг\nстало тихо, значит, что-то\nуже искрит.",
 		"quip": "Паяльник остывает! Давай скорее назад.",
 	},
 	"Stella": {
 		"acc": "Стеллу",
-		"tag": "Сначала считает — потом паяет",
-		"desc": "Звезда-заколка и тетрадка с формулами. Закон Ома знает наизусть и всегда проверяет расчёт.",
-		"traits": ["умница", "точность", "звёздочка"],
+		"tag": "Знаток схем",
+		"desc": "Даже на обратной стороне\nфантика у неё поместится\nсхема целого телевизора.",
 		"quip": "Пока стоим — пересчитаю ток ещё разок.",
 	},
 	"Volt": {
 		"acc": "Вольта",
-		"tag": "Быстрее тока",
-		"desc": "Изобретатель в очках-гогглах. Очки — от искр, перчатки — от проводов. Разберёт и соберёт что угодно.",
-		"traits": ["изобретатель", "скорость", "очки"],
+		"tag": "Изобретатель",
+		"desc": "В карманах гремят винтики.\nВольт помнит, из какой\nигрушки каждый из них.",
 		"quip": "Перерыв? Ладно, протру очки.",
 	},
 }
@@ -159,6 +156,9 @@ func _setup_input() -> void:
 	_keys("hint", [KEY_H])
 	_keys("map", [KEY_M])
 
+	# У UI-действий в стандартной раскладке Godot могут быть только клавиши.
+	_joy_button("ui_accept", JOY_BUTTON_A)
+	_joy_button("ui_cancel", JOY_BUTTON_B)
 	_joy_button("jump", JOY_BUTTON_A)
 	_joy_button("advance", JOY_BUTTON_A)
 	_joy_button("interact", JOY_BUTTON_X)
@@ -201,7 +201,8 @@ func _joy_button(action: StringName, button: JoyButton) -> void:
 	_ensure(action)
 	var ev := InputEventJoypadButton.new()
 	ev.button_index = button
-	InputMap.action_add_event(action, ev)
+	if not InputMap.action_has_event(action, ev):
+		InputMap.action_add_event(action, ev)
 
 
 func _joy_axis(action: StringName, axis: JoyAxis, value: float) -> void:

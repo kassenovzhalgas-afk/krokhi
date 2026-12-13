@@ -13,9 +13,9 @@ const IDS := ["Iskra", "Stella", "Volt"]
 const SPACING := 2.4
 const HOP_TIME := 0.64
 const CAM_DIST := 10.2
-const CAM_PAN := 0.35          ## камера чуть доворачивает к выбранному (единиц мира на шаг)
-const CAM_SHIFT := 2.2
-const CAM_FOV := 38.0
+const CAM_PAN := 0.12          ## камера чуть доворачивает к выбранному (единиц мира на шаг)
+const CAM_SHIFT := 2.12
+const FOCAL := 1490.0
 
 var main: Node3D
 var rig: CameraRig
@@ -29,8 +29,6 @@ var right := Vector3.RIGHT      # «вправо» на экране
 var cam_pos := Vector3.ZERO
 var busy := true
 var hover := -1
-var title := "ВЫБЕРИ КРОХУ"
-var title_size := 76
 var blend := 1.5                ## за сколько камера перелетает к героям
 var look_override := Vector3.INF   ## если задано — все трое смотрят туда (катсцена)
 var _t := 0.0
@@ -40,17 +38,18 @@ var _pan := 0.0
 var _follow := false           ## камера ведёт за выбором (после пролёта, до подтверждения)
 
 var ui: Control
-var header: UiFx.WaveText
-var card: PanelContainer
-var card_name: Label
-var tag_box: PanelContainer
-var tag_label: Label
-var desc: Label
-var chips: HBoxContainer
-var go: UiFx.StickerButton
+var column: Control
+var card: Sketch
+var go: OpeningArt.MenuKey
 var plates: NamePlates
-var hints: UiFx.HintBar
+var hints: OpeningArt.Legend
 var _card_tw: Tween
+var _leaving := false
+
+
+func _stage_fov() -> float:
+	# При растяжении окна по высоте персонажи сохраняют масштаб относительно тетради.
+	return rad_to_deg(2.0 * atan(get_viewport().get_visible_rect().size.y / (2.0 * FOCAL)))
 
 
 func setup(m: Node3D) -> void:
@@ -82,25 +81,26 @@ func open() -> void:
 	_pan = (index - 1) * CAM_PAN
 	rig.cutscene(cam_pos + right * _pan, _look + right * _pan, blend, cam_pos.distance_to(_look))
 	if rig.cut_cam:
-		create_tween().tween_property(rig.cut_cam, "fov", CAM_FOV, blend).set_trans(Tween.TRANS_SINE)
+		create_tween().tween_property(rig.cut_cam, "fov", _stage_fov(), blend).set_trans(Tween.TRANS_SINE)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	# интерфейс появляется по частям
 	ui.modulate.a = 0.0
-	header.appear = 0.0
 	var tw := create_tween()
-	tw.tween_interval(0.45)
-	tw.tween_property(ui, "modulate:a", 1.0, 0.4)
-	tw.parallel().tween_property(header, "appear", 1.0, 0.9)
-	card.pivot_offset = Vector2(0, 160)
-	card.scale = Vector2(0.86, 0.86)
-	tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await get_tree().create_timer(1.0).timeout
+	tw.tween_interval(blend * 0.36)
+	tw.tween_property(ui, "modulate:a", 1.0, 0.38)
+	tw.parallel().tween_property(column, "offset_left", -860.0, 0.45).from(-892.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(minf(1.0, blend)).timeout
+	if _leaving:
+		return
 	busy = false
-	await get_tree().create_timer(0.55).timeout
-	if not busy:
-		_follow = true
 	go.grab_focus()
-	_cheer(index)
+	await get_tree().create_timer(maxf(0.0, blend - 1.0)).timeout
+	if busy:
+		return
+	_follow = true
+	plates.modulate.a = 0.0
+	create_tween().tween_property(plates, "modulate:a", 1.0, 0.16)
+	if actors[index].hop < 0.0:
+		_cheer(index)
 
 
 func close() -> void:
@@ -138,9 +138,9 @@ func _build_stage() -> void:
 		cyl.radial_segments = 56
 		pad.mesh = cyl
 		var pm := StandardMaterial3D.new()
-		pm.albedo_color = Color(0.8, 0.78, 0.74)
-		pm.metallic = 0.85
-		pm.roughness = 0.3
+		pm.albedo_color = Color("#52496b")
+		pm.metallic = 0.35
+		pm.roughness = 0.66
 		pad.material_override = pm
 		pad.position.y = 0.09
 		root.add_child(pad)
@@ -181,7 +181,7 @@ func _build_stage() -> void:
 		spot.spot_attenuation = 0.4
 		spot.spot_angle_attenuation = 0.8
 		spot.light_energy = 0.0
-		spot.light_specular = 0.6
+		spot.light_specular = 0.25
 		spot.light_volumetric_fog_energy = 0.3
 		spot.shadow_enabled = Game.quality >= Game.Quality.HIGH
 		stage.add_child(spot)
@@ -198,6 +198,7 @@ func _build_stage() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	if _follow and rig.cut_cam:
+		rig.cut_cam.fov = _stage_fov()
 		_pan = lerpf(_pan, (index - 1) * CAM_PAN, 1.0 - exp(-3.0 * delta))
 		rig.cut_cam.global_transform = Transform3D.IDENTITY.looking_at(_look - cam_pos, Vector3.UP).translated(cam_pos + right * _pan)
 	for i in actors.size():
@@ -209,9 +210,10 @@ func _update_actor(a: Dictionary, i: int, delta: float) -> void:
 	var hov := i == hover and not sel
 	# пятачок выбранного выезжает вперёд и поднимается (пружина с перелётом)
 	var goal := 0.42 if sel else (0.08 if hov else 0.0)
-	a.lift_v += (goal - float(a.lift)) * 170.0 * delta
-	a.lift_v *= exp(-10.0 * delta)
-	a.lift += float(a.lift_v) * delta
+	var dt := minf(delta, 0.05)
+	a.lift_v += (goal - float(a.lift)) * 170.0 * dt
+	a.lift_v *= exp(-13.0 * dt)
+	a.lift += float(a.lift_v) * dt
 	a.out = lerpf(a.out, 0.5 if sel else 0.0, 1.0 - exp(-7.0 * delta))
 	a.glow = lerpf(a.glow, 1.0 if sel else (0.35 if hov else 0.0), 1.0 - exp(-6.0 * delta))
 	var root := a.root as Node3D
@@ -236,8 +238,8 @@ func _update_actor(a: Dictionary, i: int, delta: float) -> void:
 	(a.holder as Node3D).position.y = 0.18 + h
 	# свет: кольцо дышит, прожектор разгорается у выбранного
 	var pulse := 0.85 + 0.15 * sin(_t * 3.2 + i * 1.7)
-	(a.ring as StandardMaterial3D).emission_energy_multiplier = (0.35 + 3.4 * float(a.glow)) * pulse
-	(a.spot as SpotLight3D).light_energy = lerpf(0.0, 6.5, float(a.glow))
+	(a.ring as StandardMaterial3D).emission_energy_multiplier = (0.16 + 1.65 * float(a.glow)) * pulse
+	(a.spot as SpotLight3D).light_energy = lerpf(0.0, 4.0, float(a.glow))
 	if a.rig == null:
 		return
 	# моргание
@@ -296,7 +298,6 @@ func select(i: int) -> void:
 	var old: Dictionary = actors[index]
 	old.mood = "sad"
 	old.mood_t = 1.1
-	old.hop = -1.0
 	index = i
 	Sfx.play("ui_select", -6.0, 0.04, 1.0 + 0.08 * i)
 	_cheer(i)
@@ -310,7 +311,9 @@ func _confirm() -> void:
 	if busy:
 		return
 	busy = true
+	_leaving = true
 	_follow = false
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	var a: Dictionary = actors[index]
 	a.hop = 0.0
 	a.mood = "laugh"
@@ -322,6 +325,7 @@ func _confirm() -> void:
 	Sfx.play("success", -12.0)
 	Sfx.play("jump", -10.0, 0.05)
 	go._press = 1.0
+	go.disabled = true
 	var tint := UiKit.hero_tint(IDS[index])
 	var s := _screen_head(index)
 	UiFx.confetti(ui, s if s.x > 0.0 else Vector2(1300, 500), 110, [tint, tint.lightened(0.35), UiKit.AMBER, UiKit.CREAM])
@@ -338,7 +342,9 @@ func _cancel() -> void:
 	if busy:
 		return
 	busy = true
+	_leaving = true
 	_follow = false
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	Sfx.play("ui_back", -6.0)
 	var tw := create_tween()
 	tw.tween_property(ui, "modulate:a", 0.0, 0.25)
@@ -350,6 +356,9 @@ func _cancel() -> void:
 
 func _input(event: InputEvent) -> void:
 	if busy:
+		# Не передавать удерживаемый пропуск кнопке подтверждения.
+		if not _leaving and (event.is_action("ui_accept") or event.is_action("jump")):
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
 		var h := _pick((event as InputEventMouseMotion).position)
@@ -370,11 +379,11 @@ func _input(event: InputEvent) -> void:
 		return
 	var now := Time.get_ticks_msec()
 	if event.is_action_pressed("ui_left") or event.is_action_pressed("move_left"):
-		if now - _step_ms > 220:
+		if not _step_ms or now - _step_ms > 140 or event is InputEventKey:
 			_step_ms = now
 			step(-1)
 	elif event.is_action_pressed("ui_right") or event.is_action_pressed("move_right"):
-		if now - _step_ms > 220:
+		if not _step_ms or now - _step_ms > 140 or event is InputEventKey:
 			_step_ms = now
 			step(1)
 	elif event.is_action_pressed("ui_accept"):
@@ -406,17 +415,19 @@ func _screen_head(i: int) -> Vector2:
 
 func _pick(pos: Vector2) -> int:
 	var cam := _cam()
-	if cam == null:
+	if cam == null or not _follow:
 		return -1
 	for i in actors.size():
 		var root := actors[i].root as Node3D
+		if plates.rect_for(i).has_point(pos):
+			return i
 		var feet := root.global_position
 		if cam.is_position_behind(feet):
 			continue
 		var f := cam.unproject_position(feet)
-		var head := cam.unproject_position(feet + Vector3.UP * 3.0)
+		var head := cam.unproject_position(feet + Vector3.UP * (2.9 + (actors[i].holder as Node3D).position.y))
 		var h := f.y - head.y
-		if Rect2(Vector2(f.x - h * 0.3, head.y), Vector2(h * 0.6, h * 1.08)).has_point(pos):
+		if Rect2(Vector2(f.x - 133, head.y), Vector2(266, h + 34)).has_point(pos):
 			return i
 	return -1
 
@@ -424,40 +435,123 @@ func _pick(pos: Vector2) -> int:
 # ================================================================== интерфейс
 
 class NamePlates extends Control:
-	## Имена под ногами героев: выбранный — крупно и в цвет, остальные — бледнее.
 	var sel: HeroSelect
 
-	func _process(_d: float) -> void:
-		queue_redraw()
+	func _process(_delta: float) -> void:
+		if sel._leaving:
+			visible = false
+			set_process(false)
+		elif sel._follow:
+			queue_redraw()
+
+	func rect_for(i: int) -> Rect2:
+		var cam := get_viewport().get_camera_3d()
+		if not cam or not sel._follow:
+			return Rect2()
+		# Направляющая проходит через основания всех трёх подставок.
+		var base: Vector3 = sel.actors[i].base
+		var anchor := cam.unproject_position(base)
+		return Rect2(roundf(anchor.x) - 115, roundf(anchor.y) + 82, 230, 62)
 
 	func _draw() -> void:
-		var cam := get_viewport().get_camera_3d()
-		if cam == null or sel == null:
+		if not sel._follow:
 			return
-		var f := UiKit.toy(1.45)
 		for i in sel.actors.size():
 			var a: Dictionary = sel.actors[i]
-			var root := a.root as Node3D
-			var p := root.global_position + sel.fwd * 1.25
-			if cam.is_position_behind(p):
-				continue
-			var s := cam.unproject_position(p)
-			var on: float = a.glow
-			var fs := int(lerpf(30.0, 46.0, on))
-			var nm := Game.hero_name(a.id).to_upper()
-			var w := UiKit.text_width(f, nm, fs)
+			var r := rect_for(i)
 			var tint := UiKit.hero_tint(a.id)
-			var col := Color(UiKit.CREAM, 0.72).lerp(tint.lightened(0.15), on)
-			var bob := sin(sel._t * 2.6 + i) * 2.0 * on
-			# у невыбранных слева от имени — клавиша-цифра: [2] СТЕЛЛА
-			var kw := UiKit.key_width(str(i + 1), 15)
-			var ka := clampf(1.0 - on * 2.0, 0.0, 1.0)
-			var lead := (kw + 12.0) * ka
-			var x0 := clampf(s.x - (w + lead) * 0.5, 16.0, size.x - (w + lead) - 16.0)
-			var base_y := s.y + 34.0 + bob
-			if ka > 0.05:
-				UiKit.draw_key(self, Rect2(Vector2(x0, base_y - fs * 0.36 - 15.0), Vector2(kw, 28)), str(i + 1), 15, 0.0, 0.0)
-			UiKit.draw_text(self, f, Vector2(x0 + lead, base_y), nm, fs, col, int(fs * 0.26), UiKit.PLUM, 5.0)
+			var k := clampf(float(a.glow), 0, 1)
+			var text := Game.hero_name(a.id)
+			var f := UiKit.toy(1.0)
+			var fg := UiKit.CREAM.lerp(UiKit.PLUM_DEEP, k)
+			var p := r.position
+			UiKit.round_rect(self, Rect2(p + Vector2(0, 4), r.size), 19, Color("#110b24aa"))
+			UiKit.round_rect(self, r, 19, Color("#1b142f").lerp(tint.lightened(0.10), k))
+			var tx := r.get_center().x - (UiKit.text_width(f, text, 30) + 50) * 0.5
+			var kc := Vector2(tx + 17, r.get_center().y)
+			draw_circle(kc, 17, tint.lerp(UiKit.PLUM_DEEP, k), true, -1, true)
+			var key := str(i + 1)
+			if sel.hints.pad:
+				OpeningArt.glint(self, kc, 11, UiKit.PLUM_DEEP.lerp(tint, k))
+			else:
+				var num := UiKit.toy(1.0)
+				UiKit.draw_text(self, num, kc + Vector2(-UiKit.text_width(num, key, 21) * 0.5, 7), key, 21, UiKit.PLUM_DEEP.lerp(tint, k))
+			UiKit.draw_text(self, f, Vector2(tx + 50, kc.y + 10), text, 30, fg)
+			if i == sel.index:
+				var v := Vector2(r.get_center().x, p.y - 13)
+				draw_colored_polygon(PackedVector2Array([v, v + Vector2(-14, 15), v + Vector2(14, 15)]), tint.lightened(0.10))
+
+
+class Sketch extends Control:
+	## Листок из тетради, закладка цвета героя и его личный знак.
+	const INK := Color("#302651")
+	var id: String
+	var tint: Color
+	var written := 1.0:
+		set(value):
+			written = value
+			queue_redraw()
+
+	func _draw() -> void:
+		var paper := Color("#fff6dd")
+		UiKit.round_rect(self, Rect2(4, 11, size.x, size.y), 13, Color("#0e082993"))
+		UiKit.round_rect(self, Rect2(0, 4, size.x, size.y), 13, Color("#bfab99"))
+		UiKit.round_rect(self, Rect2(Vector2.ZERO, size), 13, paper)
+		for i in range(1, 23):
+			draw_line(Vector2(i * 25, 1), Vector2(i * 25, size.y - 1), Color("#5283ce2b"), 1.2)
+		for i in range(1, 14):
+			draw_line(Vector2(1, i * 25), Vector2(size.x - 1, i * 25), Color("#5283ce2b"), 1.2)
+		draw_line(Vector2(51, 0), Vector2(51, size.y), Color("#df635d91"), 2)
+		for i in 4:
+			var h := Vector2(25, 45 + i * 86)
+			draw_circle(h + Vector2.DOWN * 2, 9, Color.WHITE, true, -1, true)
+			draw_circle(h, 9, INK, true, -1, true)
+		var info := Game.hero_info(id)
+		var name_font := UiKit.toy(1.35)
+		var who := Game.hero_name(id)
+		var pen := UiKit.text_width(name_font, who, 72)
+		UiKit.round_rect(self, Rect2(76, 106, (pen + 12) * written, 12), 6, tint)
+		UiKit.draw_text(self, name_font, Vector2(78, 101), who, 72, INK)
+		UiKit.draw_text(self, UiKit.toy(0.9, 2), Vector2(80, 151), str(info.tag).to_upper(), 21, INK)
+		var lines := str(info.desc).split("\n")
+		for i in lines.size():
+			UiKit.draw_text(self, UiKit.toy(0.48), Vector2(80, 220 + 42 * i), lines[i], 28, INK)
+		var corner := Vector2(size.x, size.y)
+		draw_colored_polygon(PackedVector2Array([corner, corner - Vector2(43, 0), corner - Vector2(0, 43)]), Color("#d4c8ad"))
+		draw_colored_polygon(PackedVector2Array([corner - Vector2(43, 43), corner - Vector2(43, 0), corner - Vector2(0, 43)]), Color("#ffe9b5"))
+		# Косой кусочек бумажного скотча с неровными краями.
+		draw_set_transform(Vector2(276, 0), -0.059)
+		draw_colored_polygon(PackedVector2Array([Vector2(-80, -17), Vector2(80, -17), Vector2(75, -9), Vector2(80, 0), Vector2(76, 8), Vector2(80, 17), Vector2(-80, 17), Vector2(-75, 7), Vector2(-81, 0), Vector2(-76, -8)]), Color("#ffda83c5"))
+		draw_set_transform(Vector2(484, 93), 0.1)
+		_badge()
+		draw_set_transform(Vector2.ZERO)
+
+	func _badge() -> void:
+		draw_circle(Vector2(1, 4), 60, Color("#281a4440"), true, -1, true)
+		draw_circle(Vector2.ZERO, 60, Color.WHITE, true, -1, true)
+		draw_circle(Vector2.ZERO, 54, INK, true, -1, true)
+		draw_circle(Vector2.ZERO, 49, tint, true, -1, true)
+		match id:
+			"Iskra":
+				var fire := PackedVector2Array([Vector2(-5,-37), Vector2(11,-23), Vector2(17,-7), Vector2(24,-17), Vector2(31,4), Vector2(26,21), Vector2(14,31), Vector2(-8,33), Vector2(-23,26), Vector2(-30,11), Vector2(-27,-10), Vector2(-17,-2), Vector2(-15,-18), Vector2(-5,-37)])
+				draw_colored_polygon(fire, Color("#ed5438"))
+				draw_polyline(fire, INK, 4, true)
+				draw_colored_polygon(PackedVector2Array([Vector2(-3,-10), Vector2(8,7), Vector2(13,3), Vector2(13,18), Vector2(4,27), Vector2(-8,26), Vector2(-16,17), Vector2(-14,6)]), Color("#ffdf75"))
+			"Stella":
+				var star := TaskIcons.star_points(Vector2.ZERO, 38, 21, -0.26)
+				draw_colored_polygon(star, Color("#ffdf75"))
+				star.append(star[0])
+				draw_polyline(star, INK, 4, true)
+				OpeningArt.glint(self, Vector2(-8, -6), 9, Color.WHITE)
+			"Volt":
+				UiKit.round_rect(self, Rect2(-43, -9, 86, 18), 6, INK)
+				for i in [-1, 1]:
+					var c := Vector2(i * 19, 0)
+					UiKit.round_rect(self, Rect2(c - Vector2(18, 20), Vector2(36, 40)), 12, INK)
+					UiKit.round_rect(self, Rect2(c - Vector2(13, 15), Vector2(26, 30)), 8, Color("#b4f8ff"))
+					draw_line(c + Vector2(-6, 5), c + Vector2(4, -8), Color.WHITE, 5, true)
+		OpeningArt.glint(self, Vector2(51, -45), 14, INK)
+		OpeningArt.glint(self, Vector2(-59, 26), 9, INK)
 
 
 func _build_ui() -> void:
@@ -465,147 +559,61 @@ func _build_ui() -> void:
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ui)
-	# мягкое затемнение слева, чтобы карточка читалась поверх сцены
-	var shade := TextureRect.new()
-	var g := Gradient.new()
-	g.set_color(0, Color(0.05, 0.02, 0.1, 0.78))
-	g.set_color(1, Color(0.05, 0.02, 0.1, 0.0))
-	g.add_point(0.55, Color(0.05, 0.02, 0.1, 0.45))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.width = 256
-	gt.height = 8
-	shade.texture = gt
-	shade.stretch_mode = TextureRect.STRETCH_SCALE
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	shade.offset_right = 1100
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(OpeningArt.Garland.new())
+	var shade := main.menu._left_shade(1020) as TextureRect
+	shade.anchor_right = 0.5
+	shade.offset_right = 56
 	ui.add_child(shade)
-	UiFx.sparkles(ui, Rect2(0, 0, 1920, 1080), 30)
 	plates = NamePlates.new()
 	plates.sel = self
 	plates.set_anchors_preset(Control.PRESET_FULL_RECT)
 	plates.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(plates)
-	# левая колонка
-	var col := VBoxContainer.new()
-	col.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	col.offset_left = 84
-	col.offset_right = 84 + 700
-	col.offset_top = 40
-	col.offset_bottom = -110
-	col.add_theme_constant_override("separation", 6)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(col)
-	header = UiFx.WaveText.new(title, title_size, [Color(1.0, 0.93, 0.8)], 1.6)
-	header.centered = false
-	col.add_child(header)
-	var sub := UiKit.label("Кто будет чинить детскую после Глюка?", 27, UiKit.DIM, UiKit.toy(0.55))
-	sub.add_theme_color_override("font_outline_color", UiKit.PLUM)
-	sub.add_theme_constant_override("outline_size", 7)
-	col.add_child(sub)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 26)
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(gap)
-	card = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.1, 0.06, 0.18, 0.9), 30, 30.0))
+	column = Control.new()
+	column.set_anchors_preset(Control.PRESET_CENTER)
+	column.offset_left = -860
+	column.offset_right = -285
+	column.offset_top = -368
+	column.offset_bottom = 328
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(column)
+	var heading := UiKit.label("Выбери кроху", 65, UiKit.CREAM, UiKit.toy(1.28))
+	heading.add_theme_color_override("font_outline_color", UiKit.PLUM_DEEP)
+	heading.add_theme_constant_override("outline_size", 8)
+	heading.position = Vector2(0, 0)
+	column.add_child(heading)
+	card = Sketch.new()
+	card.size = Vector2(575, 350)
+	card.position = Vector2(0, 149)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	card.custom_minimum_size = Vector2(640, 0)
-	col.add_child(card)
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 12)
-	card.add_child(cv)
-	card_name = UiKit.title("ИСКРА", 74, UiKit.CREAM, 1.5)
-	cv.add_child(card_name)
-	tag_box = PanelContainer.new()
-	tag_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	tag_label = UiKit.label("", 19, UiKit.PLUM, UiKit.toy(1.1, 2))
-	tag_box.add_child(tag_label)
-	cv.add_child(tag_box)
-	desc = UiKit.label("", 25, UiKit.CREAM, UiKit.toy(0.4))
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(580, 0)
-	cv.add_child(desc)
-	chips = HBoxContainer.new()
-	chips.add_theme_constant_override("separation", 10)
-	cv.add_child(chips)
-	var gap2 := Control.new()
-	gap2.custom_minimum_size = Vector2(0, 22)
-	gap2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(gap2)
-	go = UiFx.StickerButton.new("ИГРАТЬ ЗА ИСКРУ", 38, UiKit.hero_tint(IDS[index]))
-	go.solid = true
-	go.arrow = true
-	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(card)
+	go = OpeningArt.MenuKey.new("", "play", 575, true)
+	go.position = Vector2(0, 555)
 	go.pressed.connect(_confirm)
-	col.add_child(go)
-	var gap3 := Control.new()
-	gap3.custom_minimum_size = Vector2(0, 30)
-	gap3.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	gap3.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(gap3)
-	hints = UiFx.HintBar.new([[["←", "→"], "выбрать"], [["~mouse"], "клик по герою"], [["ENTER"], "играть"], [["ESC"], "назад"]], 19)
-	hints.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hints.offset_left = 88
-	hints.offset_top = -78
-	hints.offset_bottom = -34
-	hints.offset_right = 88 + hints.custom_minimum_size.x
+	column.add_child(go)
+	hints = OpeningArt.Legend.new([[["←", "→"], "Выбрать"], [["ENTER"], "Играть"], [["ESC"], "Назад"]],
+		[[["←", "→"], "Выбрать"], [["A"], "Играть"], [["B"], "Назад"]], main.hud._pad)
+	hints.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hints.offset_left = -860
+	hints.offset_top = -86
+	hints.offset_bottom = -42
+	hints.offset_right = -10
 	ui.add_child(hints)
 
 
-## Обновить карточку под выбранного героя; animate — «перевернуть» карточку.
 func _apply_card(animate: bool) -> void:
+	# Смена подписи синхронна с выбором, в том числе при быстрой прокрутке.
 	var id: String = IDS[index]
-	if not animate:
-		_fill_card(id)
-		return
-	if _card_tw:
-		_card_tw.kill()
-	card.pivot_offset = Vector2(card.size.x * 0.5, card.size.y * 0.5)
-	_card_tw = create_tween()
-	_card_tw.tween_property(card, "scale", Vector2(0.02, 1.0), 0.11).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	_card_tw.tween_callback(_fill_card.bind(id))
-	_card_tw.tween_property(card, "scale", Vector2.ONE, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	go.pivot_offset = go.size * 0.5
-	go._wig = 1.0
-
-
-func _fill_card(id: String) -> void:
-	var info := Game.hero_info(id)
-	var tint := UiKit.hero_tint(id)
-	card_name.text = Game.hero_name(id).to_upper()
-	card_name.add_theme_color_override("font_color", tint.lightened(0.12))
-	var ts := StyleBoxFlat.new()
-	ts.bg_color = tint
-	ts.set_corner_radius_all(16)
-	ts.content_margin_left = 16
-	ts.content_margin_right = 16
-	ts.content_margin_top = 5
-	ts.content_margin_bottom = 6
-	ts.anti_aliasing = true
-	tag_box.add_theme_stylebox_override("panel", ts)
-	tag_label.text = str(info["tag"]).to_upper()
-	desc.text = info["desc"]
-	for c in chips.get_children():
-		c.queue_free()
-	for tr: String in info["traits"]:
-		var p := PanelContainer.new()
-		var s := StyleBoxFlat.new()
-		s.bg_color = Color(tint, 0.14)
-		s.set_border_width_all(2)
-		s.border_color = Color(tint, 0.85)
-		s.set_corner_radius_all(15)
-		s.content_margin_left = 14
-		s.content_margin_right = 14
-		s.content_margin_top = 4
-		s.content_margin_bottom = 6
-		s.anti_aliasing = true
-		p.add_theme_stylebox_override("panel", s)
-		p.add_child(UiKit.label(tr, 20, UiKit.CREAM, UiKit.toy(0.7)))
-		chips.add_child(p)
-	go.tint = tint
-	go.set_caption("ИГРАТЬ ЗА " + str(info["acc"]).to_upper())
+	card.id = id
+	card.tint = UiKit.hero_tint(id)
+	card.queue_redraw()
+	go.caption = "Играть за " + str(Game.hero_info(id).acc)
+	go.accessibility_name = go.caption
+	go.tint = card.tint
+	go.queue_redraw()
+	if animate:
+		if _card_tw:
+			_card_tw.kill()
+		_card_tw = create_tween().set_parallel()
+		_card_tw.tween_property(card, "written", 1.0, 0.26).from(0.05)
+		_card_tw.tween_property(card, "position:y", 149.0, 0.22).from(158.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

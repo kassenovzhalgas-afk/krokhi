@@ -81,8 +81,7 @@ var bar_top: ColorRect
 var bar_bot: ColorRect
 var black: ColorRect
 var sub: RichTextLabel
-var skip_box: Control
-var skip_fill: ColorRect
+var skip_box: OpeningArt.SkipPrompt
 var title_box: Control
 var glitch := 0.0
 var split := 0.0
@@ -197,8 +196,6 @@ func _open_select() -> void:
 	rig.cutscene(pov, center + Vector3.UP * 1.2, 0.0, pov.distance_to(center))
 	select = HeroSelect.new()
 	select.name = "HeroSelect"
-	select.title = "КТО ОСТАНОВИТ ГЛЮКА?"
-	select.title_size = 58
 	select.blend = 1.6
 	main.add_child(select)
 	select.setup(main)
@@ -456,7 +453,7 @@ func _process(delta: float) -> void:
 		_hold += delta
 	else:
 		_hold = maxf(0.0, _hold - delta * 2.0)
-	skip_fill.size.x = 150.0 * clampf(_hold / 0.7, 0.0, 1.0)
+	skip_box.update_prompt(clampf(_hold / 0.7, 0.0, 1.0), hud._pad)
 	if can and _hold >= 0.7 and not _skip:
 		_hold = 0.0
 		_skip = true
@@ -526,31 +523,14 @@ func _build_layer() -> void:
 	sub.offset_bottom = -110
 	root.add_child(sub)
 	# подсказка пропуска
-	skip_box = Control.new()
-	skip_box.anchor_left = 1.0
-	skip_box.anchor_right = 1.0
-	skip_box.anchor_top = 1.0
-	skip_box.anchor_bottom = 1.0
-	skip_box.offset_left = -330
-	skip_box.offset_top = -62
+	skip_box = OpeningArt.SkipPrompt.new()
+	skip_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip_box.offset_left = -445
+	skip_box.offset_right = -45
+	skip_box.offset_top = -74
+	skip_box.offset_bottom = -14
 	skip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(skip_box)
-	var hint := Label.new()
-	hint.text = "держи ПРОБЕЛ — пропустить"
-	hint.add_theme_font_override("font", UiKit.font(600))
-	hint.add_theme_font_size_override("font_size", 19)
-	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
-	skip_box.add_child(hint)
-	var track := ColorRect.new()
-	track.color = Color(1, 1, 1, 0.15)
-	track.position = Vector2(0, 30)
-	track.size = Vector2(150, 4)
-	skip_box.add_child(track)
-	skip_fill = ColorRect.new()
-	skip_fill.color = Color(0.4, 1.0, 0.92)
-	skip_fill.position = Vector2(0, 30)
-	skip_fill.size = Vector2(0, 4)
-	skip_box.add_child(skip_fill)
 	black = ColorRect.new()
 	black.set_anchors_preset(Control.PRESET_FULL_RECT)
 	black.color = Color(0, 0, 0, 0)
@@ -610,31 +590,26 @@ func _sub_hide() -> void:
 func _show_title() -> void:
 	title_box.visible = true
 	title_box.modulate.a = 0.0
-	var big := UiFx.WaveText.new("КРОХИ", 150, [UiKit.AMBER, Color(1.0, 0.55, 0.75), Color(0.45, 1.0, 0.9)], 1.8)
-	big.anchor_left = 0.0
-	big.anchor_right = 1.0
-	big.anchor_top = 0.5
-	big.anchor_bottom = 0.5
-	big.offset_top = -150
-	big.offset_bottom = 30
+	title_box.add_child(OpeningArt.Night.new())
+	var big := OpeningArt.Wordmark.new()
+	big.set_anchors_preset(Control.PRESET_CENTER)
+	big.offset_left = -345
+	big.offset_right = 345
+	big.offset_top = -196
+	big.offset_bottom = 66
 	big.appear = 0.0
 	title_box.add_child(big)
-	var line := Label.new()
-	line.text = "Глюк сломал всю технику в детской. Почини её — по одной вещи за раз!"
-	line.add_theme_font_override("font", UiKit.font(600))
-	line.add_theme_font_size_override("font_size", 30)
-	line.add_theme_color_override("font_color", Color(1.0, 0.95, 0.88))
-	line.add_theme_constant_override("outline_size", 10)
-	line.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.1))
+	var line := UiKit.label("Найди пульт у лагеря крох" if not Progress.is_done("remote") else "Верни свет в детскую", 32, UiKit.CREAM, UiKit.toy(0.65))
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	line.anchor_left = 0.0
-	line.anchor_right = 1.0
-	line.anchor_top = 0.5
-	line.anchor_bottom = 0.5
-	line.offset_top = 60
-	line.offset_bottom = 110
+	line.set_anchors_preset(Control.PRESET_CENTER)
+	line.offset_left = -470
+	line.offset_right = 470
+	line.offset_top = 135
+	line.offset_bottom = 190
+	line.modulate.a = 0.0
 	title_box.add_child(line)
-	var tw := create_tween()
+	var tw := create_tween().set_parallel()
 	tw.tween_property(title_box, "modulate:a", 1.0, 0.35)
-	tw.parallel().tween_property(big, "appear", 1.0, 1.0)
+	tw.tween_property(big, "appear", 1.0, 0.83)
+	tw.tween_property(line, "modulate:a", 1.0, 0.35).set_delay(0.42)
 	Sfx.play("chime_up", -6.0)

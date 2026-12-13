@@ -437,6 +437,8 @@ class KeyHints extends Control:
 	var _press := {}
 
 	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
 		var dirty := false
 		for k in ACT:
 			var on := Input.is_action_pressed(ACT[k])
@@ -448,28 +450,39 @@ class KeyHints extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var y := 0.0
-		var f := UiKit.toy(0.7)
+		var width := 308.0 if pad else size.x
+		var frame := Rect2(0, 0, width, size.y)
+		UiKit.round_rect(self, Rect2(0, 4, width, size.y), 22, Color("#120c2540"))
+		UiKit.round_rect(self, frame, 22, Color("#1b142edb"))
+		var y := 13.0
+		var f := UiKit.toy(0.72)
 		for row in rows:
-			var edge := 66.0 if pad else 150.0
-			var x := edge
+			var height := 60.0 if row.size() > 2 else 44.0
+			var mid := y + height * 0.5
+			var x := width - 18
 			var keys: Array = row[0]
+			var highlight := 0.0
+			if y > 14:
+				draw_line(Vector2(19, y), Vector2(x, y), Color("#f9e7ff1c"), 1)
 			for i in range(keys.size() - 1, -1, -1):
 				var key: String = keys[i]
 				if key == "~wheel" and not pad:
-					_draw_mouse(Vector2(x - 24, y))
+					_draw_mouse(Vector2(x - 25, mid - 17))
 					continue
 				var glyph: String = PAD.get(key, key) if pad else key
-				var w := UiKit.key_width(glyph, 14)
-				var p: float = _press.get(key, 0.0)
+				var w := UiKit.key_width(glyph, 15)
+				var press: float = _press.get(key, 0.0)
+				if pad and key == "W":
+					press = Input.get_vector("move_left", "move_right", "move_forward", "move_back").length()
+				highlight = maxf(highlight, press)
 				x -= w
-				UiKit.draw_key(self, Rect2(x, y, w, 33), glyph, 14, p, p)
-				x -= 5
-			UiKit.draw_text(self, f, Vector2(edge + 14, y + (14 if row.size() > 2 else 23)), row[1], 19, UiKit.CREAM, 5)
+				UiKit.draw_key(self, Rect2(x, mid - 16, w, 31), glyph, 15, press, press)
+				x -= 6
+			var base := mid + (-2 if row.size() > 2 else 7)
+			UiKit.draw_text(self, f, Vector2(20, base), row[1], 21, UiKit.CREAM.lerp(UiKit.AMBER, highlight))
 			if row.size() > 2:
-				UiKit.draw_text(self, f, Vector2(edge + 14, y + 34), row[2], 16, UiKit.CREAM, 5)
-				y += 8
-			y += 42
+				UiKit.draw_text(self, UiKit.toy(0.48), Vector2(20, mid + 19), row[2], 16, UiKit.DIM)
+			y += height
 
 	func _draw_mouse(p: Vector2) -> void:
 		UiKit.round_rect(self, Rect2(p - Vector2(2, 2), Vector2(28, 38)), 14, UiKit.PLUM)
@@ -482,14 +495,14 @@ class KeyHints extends Control:
 
 func _build_hints() -> void:
 	hints = KeyHints.new()
-	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(30, -26), Vector2(340, 260))
+	_anchor(hints, Control.PRESET_BOTTOM_LEFT, Vector2(36, -36), Vector2(360, 306))
 	_refresh_hints()
 	game_ui.add_child(hints)
 
 
 func _refresh_hints() -> void:
-	var rows := [[["W"] if _pad else ["W", "A", "S", "D"], "Левый стик" if _pad else "Движение"],
-		[["ПРОБЕЛ"], "Прыжок", "Ещё раз в воздухе"], [["E"], "Действие"], [["~wheel"], "Ближе / дальше"]]
+	var rows := [[["W"] if _pad else ["W", "A", "S", "D"], "Движение"],
+		[["ПРОБЕЛ"], "Прыжок", "Ещё раз в воздухе"], [["E"], "Действие"], [["~wheel"], "Масштаб"]]
 	rows.append([["M"], "Карта"] if mode == "room" else [["H"], "Подсказка"])
 	rows.append([["TAB"], "Тетрадь"] if mode == "episode" and notebook_unlocked else [["ESC"], "Пауза"])
 	hints.rows = rows
@@ -847,6 +860,8 @@ func _process(delta: float) -> void:
 			if _line_done_t > _hold:
 				_next_line()
 	_update_game_ui(delta)
+	# Во время реплики или заставки управление заблокировано.
+	hints.visible = not dialog_active and not notebook.visible and _game_alpha > 0.92
 	_update_iris()
 
 
@@ -1374,7 +1389,7 @@ func _build_end() -> void:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var a := _outlined(UiKit.caption("Эпизод 1 пройден", 26, UiKit.AMBER), 8)
 	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_title = UiFx.WaveText.new("ПУЛЬТ РАБОТАЕТ!", 104, Menu.LOGO_COLORS, 1.8)
+	end_title = UiFx.WaveText.new("ПУЛЬТ РАБОТАЕТ!", 104, OpeningArt.LOGO, 1.8)
 	end_title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var b := _outlined(UiKit.label("Мультики включились. Малыш спит спокойно.", 29, UiKit.CREAM, UiKit.toy(0.6)), 8)
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
