@@ -32,8 +32,6 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
-	if OS.has_feature("web"):
-		RenderingServer.frame_post_draw.connect(_web_ready, CONNECT_ONE_SHOT)
 	world_env = WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	world_env.environment = Visuals.make_environment(Game.quality)
@@ -87,10 +85,6 @@ func _ready() -> void:
 		menu.play_pressed.connect(_on_play)
 		menu.show_page("main")
 		world.menu_idle()
-
-
-func _web_ready() -> void:
-	print("KROKHI_READY")
 
 
 # Автоподстройка: если в первые секунды игры кадров меньше 30 — графика на ступень ниже.
@@ -336,10 +330,10 @@ func _apply_quality(q: int) -> void:
 	if rig.cut_cam:
 		rig.cut_cam.attributes = rig.attributes
 	var vp := get_viewport()
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q <= Game.Quality.MEDIUM and not OS.has_feature("web") else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q <= Game.Quality.MEDIUM else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = [0.67, 0.8, 1.0, 1.0][q]
-	vp.positional_shadow_atlas_size = 2048 if q == Game.Quality.LOW or OS.has_feature("web") else 4096
-	RenderingServer.directional_shadow_atlas_set_size(2048 if q == Game.Quality.LOW or OS.has_feature("web") else 4096, true)
+	vp.positional_shadow_atlas_size = 2048 if q == Game.Quality.LOW else 4096
+	RenderingServer.directional_shadow_atlas_set_size(2048 if q == Game.Quality.LOW else 4096, true)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -98,7 +98,7 @@ func _build_render() -> void:
 	_env.glow_enabled = true
 	_env.glow_intensity = 0.35
 	_env.glow_hdr_threshold = 1.2
-	_env.ssao_enabled = not OS.has_feature("web")
+	_env.ssao_enabled = true
 	_env.ssao_radius = 4.0
 	_env.ssao_intensity = 2.5
 	_env.adjustment_enabled = true
@@ -107,7 +107,7 @@ func _build_render() -> void:
 	vp = SubViewport.new()
 	vp.size = Vector2i(TEX_W, TEX_H)
 	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_4X
+	vp.msaa_3d = Viewport.MSAA_4X
 	vp.positional_shadow_atlas_size = 2048
 	root.add_child(vp)
 	cam = Camera3D.new()
@@ -124,7 +124,7 @@ func _build_render() -> void:
 	pvp = SubViewport.new()
 	pvp.size = Vector2i(864, 448)
 	pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	pvp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_4X
+	pvp.msaa_3d = Viewport.MSAA_4X
 	root.add_child(pvp)
 	pcam = Camera3D.new()
 	pcam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -468,8 +468,6 @@ func open(focus := "") -> void:
 	if is_open:
 		return
 	is_open = true
-	if OS.has_feature("web"):
-		print("KROKHI_CURSOR")
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -499,7 +497,7 @@ func close() -> void:
 	is_open = false
 	_closing = false
 	get_tree().paused = false
-	Game.resume_camera()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
 
 

@@ -200,8 +200,7 @@ func _build_main() -> void:
 	v.add_child(play)
 	v.add_child(_button("Как играть", func(): show_page("controls", "main"), 38))
 	v.add_child(_button("Настройки", func(): show_page("settings", "main"), 38))
-	if not OS.has_feature("web"):
-		v.add_child(_button("Выход", _quit_game, 38))
+	v.add_child(_button("Выход", _quit_game, 38))
 	v.add_child(_spacer(30, true))
 	var foot := _outlined("NIS GameJam 2026     /     Версия %s" % ProjectSettings.get_setting("application/config/version"), 18, Color(UiKit.DIM, 0.85), 0.4)
 	v.add_child(foot)
@@ -260,8 +259,7 @@ func _build_pause() -> void:
 	v.add_child(_button("Настройки", func(): show_page("settings", "pause"), 34))
 	v.add_child(_button("Вернуться в лагерь", func(): _restart(true), 34))
 	v.add_child(_button("Главное меню", func(): _restart(false), 34))
-	if not OS.has_feature("web"):
-		v.add_child(_button("Выйти из игры", _quit_game, 34))
+	v.add_child(_button("Выйти из игры", _quit_game, 34))
 	v.add_child(_spacer(20, true))
 	page_root.add_child(v)
 	# справа — живой герой и его реплика
@@ -333,8 +331,7 @@ class BubbleTail extends Control:
 
 func _quit_game() -> void:
 	hide_all()
-	await Sfx.drain()
-	get_tree().quit()
+	Game.request_quit()
 
 
 func _restart(skip_menu: bool) -> void:
@@ -348,15 +345,13 @@ func set_paused(on: bool) -> void:
 	paused = on
 	get_tree().paused = on
 	if on:
-		if OS.has_feature("web"):
-			print("KROKHI_CURSOR")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_fill_pause()
 		show_page("pause")
 		Sfx.set_music_volume(-20.0, 0.3)
 	else:
 		hide_all()
-		Game.resume_camera()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		Sfx.set_music_volume(-11.0, 0.6)
 
 
@@ -433,7 +428,6 @@ func _build_settings() -> void:
 		Game.apply_settings()
 		Game.save_settings())
 	frow.add_child(sw)
-	frow.visible = not OS.has_feature("web")
 	v.add_child(frow)
 	var hint := UiKit.label("Если игра подтормаживает — поставь графику «Низкое».", 20, UiKit.DIM, UiKit.toy(0.4))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

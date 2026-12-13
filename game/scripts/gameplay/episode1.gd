@@ -257,7 +257,7 @@ func _intro() -> void:
 	Sfx.play_music("music_lullaby", -11.0, 4.0)
 	if not Sfx.ambience.playing:
 		Sfx.play_ambience(-8.0, 3.0)
-	Game.resume_camera()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.fade_to(0.0, 2.0)
 	hud.show_title(2.4, "КРОХИ  ·  ЛЁГКАЯ ПОЛОМКА", "ПУЛЬТ", "Почини пульт изнутри — паяльником и законом Ома")
 	await get_tree().create_timer(1.2, false).timeout

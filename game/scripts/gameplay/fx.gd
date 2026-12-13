@@ -29,7 +29,7 @@ static func _billboard_mat(color: Color, emissive := false, energy := 1.0) -> St
 	m.albedo_texture = soft_texture()
 	m.albedo_color = color
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.proximity_fade_enabled = not OS.has_feature("web")
+	m.proximity_fade_enabled = true
 	m.proximity_fade_distance = 0.6
 	if emissive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD

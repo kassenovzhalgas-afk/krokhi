@@ -96,7 +96,7 @@ func start() -> void:
 	busy = true
 	hero.input_enabled = false
 	hero.velocity = Vector3.ZERO
-	Game.resume_camera()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await get_tree().process_frame
 	rig.cutscene(Vector3(0, 50, 58), Vector3(0, 6, -14), 0.0)
 	hud.fade_to(0.0, 1.4)
