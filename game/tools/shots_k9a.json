@@ -1,0 +1,9 @@
+{"frames": 30, "shots": [
+ {"name": "k9_r0", "call": "dev_area", "args": ["remote"], "hero": [-4, 0.1, 60], "hero_yaw": 200, "frames": 60},
+ {"name": "k9_hud", "call": "dev_hud", "args": [true], "frames": 10},
+ {"name": "k9_burn1", "call": "dev_skip", "args": ["burn"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 45},
+ {"name": "k9_burn2", "frames": 30},
+ {"name": "k9_burn3", "frames": 40},
+ {"name": "k9_burn4", "frames": 60},
+ {"name": "k9_end", "frames": 5}
+]}

@@ -1,0 +1,14 @@
+{"frames": 30, "shots": [
+ {"name": "k1_0", "call": "dev_room", "frames": 80},
+ {"name": "k1_over", "call": "dev_hud", "args": [false], "hero": [-22, 0.6, 90], "hero_yaw": 180, "cam": [150, 190, 140], "look": [-20, 30, -40], "focus": 260, "frames": 60},
+ {"name": "k1_low", "hero": [-22, 0.6, 90], "hero_yaw": 180, "cam": [-40, 5, 60], "look": [40, 6, -20], "focus": 60, "frames": 40},
+ {"name": "k1_window", "hero": [10, 0.6, 20], "hero_yaw": 180, "cam": [60, 60, 120], "look": [20, 120, -150], "focus": 250, "frames": 40},
+ {"name": "k1_bed", "hero": [-110, 46.6, -10], "hero_yaw": 200, "cam": [-60, 80, 30], "look": [-130, 50, -90], "focus": 110, "frames": 40},
+ {"name": "k1_desk", "hero": [125, 75.4, -50], "hero_yaw": 90, "cam": [70, 110, -10], "look": [150, 80, -100], "focus": 100, "frames": 40},
+ {"name": "k1_rel", "call": "dev_camera_release", "hero": [-22, 0.6, 90], "hero_yaw": 180, "frames": 20},
+ {"name": "k1_hud", "call": "dev_hud", "args": [true], "frames": 40},
+ {"name": "k1_map", "call": "dev_map", "args": [true], "frames": 60},
+ {"name": "k1_map_lamp", "call": "dev_map_select", "args": ["lamp"], "frames": 40},
+ {"name": "k1_map_clock", "call": "dev_map_select", "args": ["clock"], "frames": 40},
+ {"name": "k1_end", "frames": 3}
+]}

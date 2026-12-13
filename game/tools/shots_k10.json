@@ -1,0 +1,9 @@
+{"frames": 30, "shots": [
+ {"name": "k10_0", "call": "dev_room", "frames": 80},
+ {"name": "k10_hud", "call": "dev_hud", "args": [false], "frames": 10},
+ {"name": "k10_fix", "call": "dev_fixed", "args": ["remote", true], "hero": [10, 0.6, 70], "hero_yaw": 0, "cam": [14, 70.8, 49.5], "look": [-10, 77.8, 137.5], "focus": 92, "frames": 60},
+ {"name": "k10_tv", "frames": 40},
+ {"name": "k10_tv2", "cam": [45, 62, 25], "look": [-10, 76, 137.5], "focus": 125, "frames": 30},
+ {"name": "k10_tv3", "cam": [-30, 40, 60], "look": [-10, 80, 137.5], "focus": 85, "frames": 30},
+ {"name": "k10_end", "frames": 3}
+]}

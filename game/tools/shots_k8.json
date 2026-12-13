@@ -1,0 +1,11 @@
+{"frames": 30, "shots": [
+ {"name": "k8_lamp_0", "call": "dev_device", "args": ["lamp", false], "frames": 90},
+ {"name": "k8_lamp_s", "call": "dev_rep", "args": ["dev_solve", []], "frames": 220},
+ {"name": "k8_lamp_w", "call": "dev_rep", "args": ["dev_test", []], "frames": 150},
+ {"name": "k8_room", "call": "dev_room", "frames": 60},
+ {"name": "k8_k0", "hero": [122.5, 75.4, -88], "hero_yaw": 90, "call": "dev_ride", "args": ["btn"], "frames": 220},
+ {"name": "k8_k1", "call": "dev_ride", "args": ["pc_sit"], "frames": 60},
+ {"name": "k8_k2", "call": "dev_ride", "args": ["keys", "привет, жюри! мы крохи"], "frames": 40},
+ {"name": "k8_k3", "cam": [128, 100, -88], "look": [166, 104, -88], "frames": 20},
+ {"name": "k8_end", "frames": 5}
+]}

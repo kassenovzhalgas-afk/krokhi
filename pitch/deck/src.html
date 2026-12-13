@@ -1,0 +1,940 @@
+<title>КРОХИ — NIS GameJam 2026</title>
+<!--
+  Презентация «КРОХИ» для защиты на NIS GameJam 2026: 8 слайдов 1920 × 1080 + 2 запасных для вопросов.
+  Показ: → / пробел / кликер / клик справа — дальше, ← / клик слева — назад, F — во весь экран.
+  N — текст питча под слайдом, T — таймер репетиции (R — сброс), S — звук вкл/выкл, M — анимация,
+  1–8 — сразу на слайд, 9 — запасные. Все слайды подряд без анимации (для PDF): ?all
+  Собирается из src.html скриптом build.mjs: шрифты, кадры игры, видео Глюка и крох, звуки — внутри файла.
+-->
+<style>
+/*FONTS*/
+/* Ночь в детской: палитра интерфейса игры (UiKit) — сливовая ночь, янтарь, крем.
+   Сцена 1920 × 1080, внизу медная дорожка платы: по ней бегут трое крох. */
+:root {
+  color-scheme: dark;
+  --bg: #120b23; --bg2: #1b1033; --raise: #24153f; --line: #33224f; --line2: #4a3478;
+  --ink: #fff6e6; --ink2: #cfc4e2; --ink3: #8f82ab;
+  --amber: #ffb53d; --orange: #ff8a3d; --gold: #ffd46b;
+  --green: #75f07a; --red: #ff5c4d; --blue: #54c7ff; --violet: #8b5cff; --magenta: #d424f2; --gblue: #1f82ff;
+  --iskra: #ff8c47; --stella: #ff80b5; --volt: #54c7ff;
+  --easy: #6beb80; --mid: #ffb83d; --hard: #ff6157;
+  --paper: #fff6e6; --paper-ink: #291740; --key: #fff7eb; --key-ink: #291740;
+  --head: "Montserrat Black", "Arial Black", sans-serif;
+  --sans: "Inter", "Segoe UI", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #07040f; color: var(--ink); }
+body { font-family: var(--sans); -webkit-font-smoothing: antialiased; font-kerning: normal; }
+@page { size: 1920px 1080px; margin: 0; }
+
+#stage { position: relative; width: 1920px; height: 1080px; }
+.slide { position: relative; width: 1920px; height: 1080px; overflow: hidden; color: var(--ink);
+  background: radial-gradient(1300px 820px at 76% 16%, #2a1552 0%, rgba(42, 21, 82, 0) 68%),
+    radial-gradient(900px 600px at 6% 100%, #1f0f3d 0%, rgba(31, 15, 61, 0) 70%), var(--bg); }
+.slide :where(p, h1, h2, ol, ul, li) { margin: 0; padding: 0; }
+.slide > * { position: absolute; }
+.slide svg { overflow: visible; }
+
+/* Типографика: 220 / 84 / 62 / 44 / 30 / 22 */
+.plate { left: 120px; top: 64px; font: 800 21px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--amber); white-space: nowrap; z-index: 2; }
+.h { left: 120px; top: 98px; font: 900 62px/1.08 var(--head); color: var(--ink); text-wrap: balance; z-index: 2; }
+.lead { font: 400 29px/1.35 var(--sans); color: var(--ink2); z-index: 2; }
+.lead b { color: var(--ink); }
+.lead b.red { color: var(--red); }
+.small { font: 400 21px/1.35 var(--sans); color: var(--ink2); }
+b, .b { font-weight: 800; }
+.amber { color: var(--amber); } .green { color: var(--green); } .red { color: var(--red); } .dim { color: var(--ink2); }
+.tab { font-variant-numeric: tabular-nums; }
+
+/* Фон: дорожки платы, по некоторым бежит ток */
+.pcb { left: 0; top: 0; width: 1920px; height: 1080px; z-index: 0; pointer-events: none; }
+.pcb .tr path { fill: none; stroke: #4b3482; stroke-width: 3; opacity: .3; stroke-linejoin: round; }
+.pcb .pd circle { fill: #120b23; stroke: #4b3482; stroke-width: 3; opacity: .42; }
+.pcb .pl { fill: none; stroke: var(--amber); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 16 3000; opacity: 0; }
+.motion .pcb .pl { opacity: .85; animation: pulse linear infinite; }
+@keyframes pulse { from { stroke-dashoffset: 16; } to { stroke-dashoffset: calc(var(--len) * -1px); } }
+.stars { left: 0; top: 0; width: 1920px; height: 1080px; z-index: 0; pointer-events: none; }
+.stars circle { fill: #fff6e6; }
+.motion .stars circle { animation: twinkle ease-in-out infinite alternate; }
+@keyframes twinkle { from { opacity: .15; } to { opacity: .9; } }
+.glow { border-radius: 50%; z-index: 1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(87, 33, 255, .34), rgba(31, 130, 255, .12) 55%, rgba(31, 130, 255, 0) 100%); }
+
+/* Реплики. Глюк говорит тёмным «взломанным» пузырём, остальное — светлым */
+.bubble { font: 900 28px/1.16 var(--head); color: var(--paper-ink); background: var(--paper); border-radius: 22px;
+  padding: 14px 22px 14px; box-shadow: 0 14px 36px rgba(0, 0, 0, .45); max-width: 380px; z-index: 8; transition: opacity .3s, scale .3s; }
+.bubble::after { content: ""; position: absolute; width: 22px; height: 22px; background: inherit; border-radius: 4px;
+  transform: rotate(45deg); left: 34px; bottom: -9px; }
+.bubble.bc::after { left: 50%; margin-left: -11px; }
+.bubble.br::after { left: auto; right: 34px; }
+.bubble.glitch { background: #170c30; color: var(--ink); text-shadow: -2px 0 rgba(31, 130, 255, .9), 2px 0 rgba(212, 36, 242, .9);
+  box-shadow: 0 0 0 2px rgba(139, 92, 255, .9), 0 0 36px rgba(87, 33, 255, .55), 0 14px 36px rgba(0, 0, 0, .5); }
+.bubble.glitch::after { box-shadow: 2px 2px 0 0 rgba(139, 92, 255, .9); }
+.bubble .who { display: block; margin-bottom: 7px; font: 800 15px/1 var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--blue); text-shadow: none; }
+.show .bubble.hide, .show .bubble.gone { opacity: 0 !important; scale: .7; }
+.show .bubble.say { animation: say .42s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes say { from { opacity: 0; scale: .55; } }
+
+/* ── Актёры: видео Глюка на чёрном, смешивается «экраном» ─────────────────── */
+.actor { z-index: 4; mix-blend-mode: screen; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(180deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(180deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-composite: intersect; }
+.actor video, .actor img, .hero video, .hero img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0;
+  transition: opacity var(--fade, 0ms) linear; object-fit: contain; display: block; }
+.actor video, .actor img { mix-blend-mode: screen; }
+.actor .on, .hero .on { opacity: 1; }
+.actor { transition: opacity .3s; }
+.motion .actor.jit, .motion .hero.jit { animation: jit .34s steps(4) 1; }
+@keyframes jit { 25% { transform: translate(-12px, 3px) skewX(6deg); filter: hue-rotate(60deg) saturate(1.8); }
+  50% { transform: translate(10px, -2px) skewX(-5deg); } 75% { transform: translate(-5px, 0); filter: hue-rotate(-50deg); } }
+.hitbox { z-index: 9; cursor: pointer; border-radius: 45%; }
+
+/* ── Телепорт со слайда 1 на 2 ───────────────────────────────────────────── */
+#tpfx { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 30; pointer-events: none; opacity: 0; }
+#tpfx i { position: absolute; inset: 0; }
+#tpfx .fl { background: radial-gradient(900px 900px at 74% 52%, #ffffff 0%, #d9ccff 22%, rgba(120, 80, 255, .75) 48%, rgba(18, 11, 35, .0) 78%); }
+#tpfx .bd { mix-blend-mode: screen; background: repeating-linear-gradient(180deg, transparent 0 24px, rgba(31, 130, 255, .55) 24px 29px, transparent 29px 52px, rgba(212, 36, 242, .5) 52px 55px, transparent 55px 83px); }
+#tpfx.go { animation: tpfx .8s linear 1 both; }
+#tpfx.go .bd { animation: bands .1s steps(2) infinite; }
+@keyframes tpfx { 0% { opacity: 0; } 16% { opacity: 1; } 46% { opacity: .92; } 100% { opacity: 0; } }
+@keyframes bands { to { background-position: 0 41px; } }
+.motion #stage.tpjit .slide.on { animation: tpJit .55s steps(5) 1; }
+@keyframes tpJit { 20% { transform: translate(-20px, 0) skewX(8deg); filter: hue-rotate(70deg) saturate(2.2); }
+  40% { transform: translate(16px, 0); clip-path: inset(8% 0 26% 0); } 60% { transform: translate(-9px, 0) skewX(-6deg); filter: hue-rotate(-60deg); }
+  80% { transform: translate(5px, 0); } }
+
+/* ── Медная дорожка внизу и трое крох-проводников ────────────────────────── */
+.route { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 6; }
+.route .st-l { font: 800 16px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; fill: var(--ink3); }
+.route .st-l.cur { fill: var(--ink); }
+#guide { position: absolute; left: 0; top: 0; width: 160px; height: 70px; z-index: 7; pointer-events: none; transition: opacity .3s; }
+#guide.gone { opacity: 0; }
+#guide .fl { position: absolute; inset: 0; }
+#guide.flip .fl { transform: scaleX(-1); }
+.rn { position: absolute; bottom: 0; width: 62px; height: 68px; }
+.rn:nth-child(1) { left: 0; } .rn:nth-child(2) { left: 49px; } .rn:nth-child(3) { left: 98px; }
+.rn b { position: absolute; background-repeat: no-repeat; }
+.rn .run { left: 0; top: 0; width: 62px; height: 68px; background-size: 1488px 68px; display: none; }
+.rn .idle { left: 50%; top: -11px; width: 59px; height: 78px; margin-left: -29.5px; background-size: 100% 100%; }
+#guide.run .rn .run { display: block; animation: run .8s steps(24) infinite; }
+#guide.run .rn .idle { display: none; }
+#guide.run .rn:nth-child(2) .run { animation-delay: -.27s; } #guide.run .rn:nth-child(3) .run { animation-delay: -.53s; }
+@keyframes run { from { background-position: 0 0; } to { background-position: -1488px 0; } }
+#guide.hop .rn { animation: hop .5s cubic-bezier(.3, .6, .4, 1) 1 both; }
+#guide.hop .rn:nth-child(2) { animation-delay: .09s; } #guide.hop .rn:nth-child(3) { animation-delay: .18s; }
+@keyframes hop { 45% { transform: translateY(-18px) scale(.97, 1.05); } 80% { transform: translateY(0) scale(1.05, .95); } }
+
+/* ── Слайд 1: Глюк ───────────────────────────────────────────────────────── */
+.logo { display: flex; font: 900 222px/.9 var(--head); letter-spacing: -.01em; z-index: 3; }
+.logo span { display: inline-block; background: linear-gradient(180deg, #ffe7a1 0%, #ffbf45 42%, #ff7a2f 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 9px 0 #3a1d5c) drop-shadow(0 22px 30px rgba(0, 0, 0, .5)); }
+.motion .logo span { animation: wave 2.6s ease-in-out infinite; animation-delay: calc(var(--i) * -.2s); }
+@keyframes wave { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+.spark { z-index: 4; }
+.motion .spark { animation: spark 1.8s ease-in-out infinite; transform-origin: center; }
+@keyframes spark { 0%, 100% { transform: scale(.6) rotate(0); opacity: .55; } 50% { transform: scale(1.1) rotate(45deg); opacity: 1; } }
+.night { display: flex; align-items: center; gap: 16px; font: 800 30px/1 var(--sans); letter-spacing: .32em; text-transform: uppercase; color: var(--ink2); z-index: 3; }
+.team { font: 700 30px/1.2 var(--sans); color: var(--ink); white-space: nowrap; z-index: 3; }
+
+/* ── Слайд 2: взлом ──────────────────────────────────────────────────────── */
+.hack { width: 300px; height: 169px; border-radius: 16px; overflow: hidden; background: #000; z-index: 3;
+  box-shadow: 0 0 0 2px var(--line2), 0 18px 40px rgba(0, 0, 0, .45); }
+.hack img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hack .err { position: absolute; left: 12px; top: 12px; font: 800 15px/1 var(--sans); letter-spacing: .14em; padding: 7px 10px; border-radius: 8px; background: var(--red); color: #fff; }
+.show .hack { opacity: 0; }
+.show .hack.hit { opacity: 1; animation: hackIn .6s steps(6) both; animation-delay: var(--hd, 0ms); }
+@keyframes hackIn { 0% { opacity: 0; transform: scale(1.14) skewX(14deg); filter: hue-rotate(90deg) saturate(3) brightness(2); clip-path: inset(42% 0 42% 0); }
+  35% { opacity: 1; clip-path: inset(8% 0 55% 0); transform: translateX(-16px); }
+  70% { clip-path: inset(0 0 0 0); transform: translateX(9px) skewX(-6deg); filter: hue-rotate(-40deg) saturate(2); }
+  100% { opacity: 1; transform: none; filter: none; clip-path: inset(0 0 0 0); } }
+.crew { display: flex; align-items: center; gap: 30px; z-index: 3; }
+.minis { display: flex; }
+.minis img { width: 104px; height: 164px; object-fit: contain; object-view-box: inset(26% 23% 12% 23%); margin-right: 4px; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, .5)); }
+.crew b { display: block; font: 900 44px/1.1 var(--head); color: var(--ink); }
+.crew span { display: block; margin-top: 8px; font: 400 27px/1.3 var(--sans); color: var(--ink2); }
+.omchip { display: flex; gap: 20px; align-items: center; z-index: 3; }
+.om { flex: none; width: 66px; height: 66px; border-radius: 50%; background: var(--amber); color: var(--paper-ink); font: 900 40px/66px var(--sans);
+  text-align: center; font-style: normal; box-shadow: 0 0 0 4px #291740, 0 0 0 7px var(--amber), 0 0 30px rgba(255, 181, 61, .5); }
+.omchip b { display: block; font: 900 30px/1.1 var(--head); color: var(--amber); }
+.omchip span { display: block; margin-top: 4px; font: 400 23px/1.3 var(--sans); color: var(--ink2); }
+
+/* ── Слайд 3: крохи ──────────────────────────────────────────────────────── */
+.hero { width: 456px; height: 600px; z-index: 4; cursor: pointer; }
+.pad { width: 330px; height: 74px; border-radius: 50%; z-index: 2;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 60%, transparent), color-mix(in srgb, var(--c) 8%, transparent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 80%, transparent), 0 0 46px color-mix(in srgb, var(--c) 55%, transparent); }
+.motion .pad { animation: padGlow 2.4s ease-in-out infinite alternate; }
+@keyframes padGlow { to { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 95%, transparent), 0 0 70px color-mix(in srgb, var(--c) 75%, transparent); } }
+.beam { width: 330px; height: 560px; z-index: 1; pointer-events: none;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--c) 30%, transparent), transparent 85%); clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); opacity: .55; }
+.hname { text-align: center; font: 900 58px/1 var(--head); z-index: 3; }
+.hrole { text-align: center; z-index: 3; }
+.hrole span { display: inline-block; padding: 8px 14px; border-radius: 10px; font: 800 17px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase;
+  color: var(--paper-ink); background: var(--c); }
+.hq { text-align: center; font: 400 23px/1.36 var(--sans); color: var(--ink2); z-index: 3; }
+
+/* ── Слайд 4: закон Ома ──────────────────────────────────────────────────── */
+.screen { border-radius: 22px; overflow: hidden; background: #000; z-index: 3; box-shadow: 0 0 0 3px var(--line2), 0 30px 70px rgba(0, 0, 0, .55); }
+.screen > img, .screen > .collage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .45s ease; }
+.screen > .cur { opacity: 1; }
+.collage { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; background: var(--bg); }
+.collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.screen .tag { position: absolute; left: 16px; top: 16px; z-index: 2; font: 800 16px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase;
+  padding: 9px 12px; border-radius: 10px; background: rgba(18, 11, 35, .84); color: var(--ink); }
+.fcard { border-radius: 26px; background: var(--bg2); box-shadow: inset 0 0 0 2px var(--line); padding: 22px 30px 24px; z-index: 3; }
+.fcard .f { font: 900 48px/1.1 var(--head); color: var(--ink); white-space: nowrap; }
+.fcard .f sub { font-size: .5em; vertical-align: -.1em; }
+.fcard .calc { margin-top: 12px; font: 600 30px/1.3 var(--sans); color: var(--ink2); white-space: nowrap; }
+.rs { display: flex; gap: 14px; z-index: 3; }
+.rs .r { flex: 1; border-radius: 18px; padding: 10px 10px 8px; text-align: center; background: var(--bg2); box-shadow: inset 0 0 0 2px var(--line);
+  transition: box-shadow .3s, transform .4s cubic-bezier(.3, 1.6, .5, 1), opacity .3s; }
+.rs .r svg { width: 150px; height: 56px; display: block; margin: 0 auto; }
+.rs .r p { font: 800 24px/1.2 var(--sans); color: var(--ink); }
+.rs.picked .r { opacity: .45; }
+.rs .r.sel { opacity: 1; transform: translateY(-10px); box-shadow: inset 0 0 0 3px var(--c, var(--amber)), 0 0 30px color-mix(in srgb, var(--c, var(--amber)) 45%, transparent); }
+.gauge { z-index: 3; }
+.gauge .g-t { font: 800 15px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; fill: var(--ink3); }
+.gauge .g-z { font: 700 17px/1 var(--sans); fill: var(--ink2); }
+.gauge .g-read { font: 900 46px/1 var(--head); fill: var(--ink); }
+#needle { transform-box: view-box; transform-origin: 210px 214px; transition: transform 1s cubic-bezier(.3, 1.45, .45, 1); }
+.read { z-index: 3; text-align: left; font: 900 48px/1 var(--head); color: var(--ink3); white-space: nowrap; transition: color .3s; }
+.read.red { color: var(--red); } .read.amber { color: var(--amber); } .read.green { color: var(--green); }
+.verdict { z-index: 3; }
+.verdict b { display: block; font: 900 50px/1 var(--head); color: var(--ink); transition: color .3s; }
+.verdict span { display: block; margin-top: 10px; font: 500 25px/1.3 var(--sans); color: var(--ink2); }
+.verdict.red b { color: var(--red); } .verdict.amber b { color: var(--amber); } .verdict.green b { color: var(--green); }
+.show .verdict.pop b { animation: say .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+.motion .screen.burnt { animation: shake .45s steps(6) 1; }
+@keyframes shake { 20% { transform: translate(-10px, 4px); } 40% { transform: translate(8px, -3px); } 60% { transform: translate(-6px, 2px); } 80% { transform: translate(3px, 0); } }
+
+/* ── Слайд 5: 9 законов ──────────────────────────────────────────────────── */
+.lvgrid { display: grid; grid-template-columns: repeat(3, 380px); gap: 18px; z-index: 3; }
+.lv { position: relative; width: 380px; height: 214px; border-radius: 18px; overflow: hidden; background: #000;
+  box-shadow: 0 0 0 2px var(--line), 0 16px 34px rgba(0, 0, 0, .4); }
+.lv img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.lv::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--c); z-index: 2; }
+.lv::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 11, 35, 0) 34%, rgba(18, 11, 35, .94) 100%); }
+.lv .t { position: absolute; left: 16px; right: 12px; bottom: 40px; z-index: 2; font: 800 22px/1.15 var(--sans); color: var(--ink); }
+.lv .l { position: absolute; left: 16px; right: 12px; bottom: 13px; z-index: 2; font: 700 18px/1.2 var(--sans); color: var(--c); }
+.lv .fx { position: absolute; right: 12px; top: 16px; z-index: 2; padding: 6px 10px; border-radius: 9px; font: 800 16px/1 var(--sans);
+  color: var(--ink); background: rgba(18, 11, 35, .82); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); white-space: nowrap; }
+.lv .n { position: absolute; left: 12px; top: 14px; z-index: 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font: 900 18px/1 var(--head); color: var(--paper-ink); background: var(--c); }
+.tiers { display: flex; gap: 26px; z-index: 3; font: 700 21px/1 var(--sans); color: var(--ink2); }
+.tiers span { display: flex; align-items: center; gap: 10px; }
+.tiers i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.starcard { z-index: 9; border-radius: 20px; overflow: hidden; background: #000; rotate: -2deg;
+  box-shadow: 0 0 0 4px var(--amber), 0 0 50px rgba(255, 181, 61, .45), 0 30px 70px rgba(0, 0, 0, .6); }
+.starcard img { display: block; width: 100%; }
+.starcard p { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 18px; background: rgba(18, 11, 35, .88); font: 700 21px/1.25 var(--sans); color: var(--ink); text-align: center; }
+
+/* ── Слайд 6: детская ────────────────────────────────────────────────────── */
+.facts { list-style: none; z-index: 3; }
+.facts li { display: flex; gap: 22px; align-items: flex-start; min-height: 146px; transition: opacity .45s, translate .6s cubic-bezier(.2, .7, .2, 1); }
+.facts li.past, .show .facts li.past[data-step] { opacity: .42; }
+.key { flex: none; min-width: 66px; height: 66px; padding: 0 14px; border-radius: 14px; background: var(--key); color: var(--key-ink);
+  font: 900 30px/66px var(--head); text-align: center; font-style: normal; box-shadow: 0 6px 0 #c4b39b, 0 12px 20px rgba(0, 0, 0, .4); white-space: nowrap; }
+.key.wide { font-size: 24px; }
+.facts b { display: block; font: 900 34px/1.1 var(--head); color: var(--ink); }
+.facts span { display: block; margin-top: 7px; font: 400 23px/1.36 var(--sans); color: var(--ink2); }
+.facts span b { display: inline; font: 800 23px/1.36 var(--sans); color: var(--amber); }
+
+/* ── Слайд 7: техника ────────────────────────────────────────────────────── */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; z-index: 3; }
+.tile { border-radius: 26px; background: var(--bg2); box-shadow: inset 0 0 0 2px var(--line); padding: 24px 30px 26px; min-height: 250px; }
+.tile > b { display: block; font: 900 96px/1 var(--head); color: var(--amber); white-space: nowrap; }
+.tile .k { margin-top: 12px; font: 800 29px/1.2 var(--sans); color: var(--ink); }
+.tile .d { margin-top: 6px; font: 400 22px/1.35 var(--sans); color: var(--ink2); }
+.gcard { border-radius: 28px; z-index: 2; background: radial-gradient(420px 420px at 50% 40%, rgba(87, 33, 255, .28), rgba(87, 33, 255, 0) 70%), var(--bg2);
+  box-shadow: inset 0 0 0 2px rgba(139, 92, 255, .6), 0 0 50px rgba(87, 33, 255, .2); }
+.gcap { z-index: 5; text-align: center; }
+.gcap b { display: block; font: 900 36px/1.1 var(--head); color: var(--ink); }
+.gcap span { display: block; margin-top: 8px; font: 500 21px/1.35 var(--sans); color: var(--ink2); }
+.pipe { display: flex; align-items: center; gap: 14px; z-index: 3; }
+.pipe span { padding: 12px 18px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 2px var(--line2); font: 800 22px/1 var(--sans); color: var(--ink); white-space: nowrap; }
+.pipe i { font: 900 26px/1 var(--head); color: var(--amber); font-style: normal; }
+
+/* ── Слайд 8: итог ───────────────────────────────────────────────────────── */
+.proof { display: grid; gap: 13px; z-index: 3; }
+.proof div { display: flex; gap: 16px; align-items: center; font: 500 26px/1.3 var(--sans); color: var(--ink); }
+.proof div::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 12px rgba(255, 181, 61, .75); }
+.hero.sm { width: 260px; height: 342px; }
+.pad.sm { width: 200px; height: 46px; }
+.tname { text-align: center; font: 900 30px/1 var(--head); z-index: 3; }
+.qr { display: block; width: 360px; height: 360px; border-radius: 28px; background: var(--paper); padding: 22px; z-index: 3;
+  box-shadow: 0 0 0 10px rgba(255, 181, 61, .18), 0 26px 60px rgba(0, 0, 0, .5); }
+.qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.qrcap { text-align: center; font: 900 30px/1.2 var(--head); color: var(--ink); z-index: 3; }
+.qrcap span { display: block; margin-top: 6px; font: 600 20px/1.3 var(--sans); color: var(--ink2); }
+.final { text-align: center; z-index: 5; transition-delay: .25s; }
+.final b { display: block; font: 900 104px/1.02 var(--head); background: linear-gradient(180deg, #ffe7a1, #ffbf45 50%, #ff7a2f);
+  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 7px 0 #3a1d5c); }
+.final span { display: block; margin-top: 22px; font: 900 44px/1.1 var(--head); color: var(--ink); }
+.final small { display: block; margin-top: 16px; font: 600 22px/1.3 var(--sans); color: var(--ink2); }
+
+/* ── Запасные слайды ─────────────────────────────────────────────────────── */
+.tbl { left: 120px; top: 228px; width: 1680px; border-collapse: collapse; font: 400 23px/1.25 var(--sans); color: var(--ink); z-index: 3; }
+.tbl th { text-align: left; font: 800 18px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); padding: 0 18px 12px 0; }
+.tbl td { padding: 10px 18px 10px 0; border-top: 2px solid var(--line); vertical-align: top; }
+.tbl td:first-child { font-weight: 800; white-space: nowrap; }
+.tbl td i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; background: var(--c); vertical-align: 1px; }
+.tbl td.n { font-weight: 700; color: var(--amber); white-space: nowrap; }
+.cols2 { left: 120px; top: 230px; width: 1680px; display: grid; grid-template-columns: 1fr 1fr; gap: 60px; z-index: 3; }
+.cols2 h2 { font: 900 38px/1.1 var(--head); margin-bottom: 18px; }
+.kl { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; align-items: center; }
+.kl .key { min-width: 54px; height: 50px; font-size: 19px; line-height: 50px; padding: 0 12px; box-shadow: 0 5px 0 #c4b39b; }
+.kl span { font: 500 23px/1.3 var(--sans); color: var(--ink); }
+.cols2 ol { list-style: none; counter-reset: st; }
+.cols2 ol li { counter-increment: st; position: relative; padding: 12px 0 12px 56px; border-top: 2px solid var(--line); font: 400 24px/1.35 var(--sans); color: var(--ink); }
+.cols2 ol li::before { content: counter(st); position: absolute; left: 0; top: 10px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  font: 900 20px/1 var(--head); color: var(--paper-ink); background: var(--amber); }
+.cols2 ol li span { color: var(--ink2); }
+
+/* ── Оверлеи: текст питча, таймер, справка ───────────────────────────────── */
+#notes { position: fixed; left: 50%; bottom: 0; width: min(1200px, 96vw); transform: translateX(-50%); z-index: 50; padding: 18px 26px 22px;
+  background: rgba(10, 6, 22, .95); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); font: 400 22px/1.4 var(--sans); color: var(--ink); }
+#notes .who { font: 800 15px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 8px; }
+#notes .now { font-size: 26px; color: var(--ink); }
+#notes .next { margin-top: 8px; font-size: 18px; color: var(--ink3); }
+#notes .cue { margin-top: 8px; font-size: 16px; color: var(--amber); }
+#notes .hook { margin-bottom: 10px; padding: 8px 14px; border-radius: 12px; background: rgba(255, 181, 61, .14); font: 700 24px/1.25 var(--sans); color: var(--ink); }
+#notes .hook small { display: block; font: 400 15px/1.3 var(--sans); color: var(--ink2); margin-top: 2px; }
+#timer { position: fixed; right: 14px; top: 14px; z-index: 51; padding: 10px 14px; border-radius: 12px; background: rgba(10, 6, 22, .92);
+  font: 800 22px/1.2 var(--sans); color: var(--ink); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--line2); }
+#timer small { display: block; font: 400 14px/1.3 var(--sans); color: var(--ink2); }
+#timer.late { box-shadow: 0 0 0 2px var(--amber); } #timer.over { box-shadow: 0 0 0 3px var(--red); color: var(--red); }
+#help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 52; padding: 26px 32px; border-radius: 20px; background: rgba(10, 6, 22, .96);
+  font: 400 20px/1.6 var(--sans); color: var(--ink); box-shadow: 0 0 0 2px var(--line2); }
+#help kbd { display: inline-block; min-width: 34px; padding: 1px 8px; margin-right: 10px; border-radius: 6px; background: var(--raise); font: 800 17px/1.5 var(--sans); text-align: center; }
+#toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 53; padding: 10px 18px; border-radius: 12px; background: rgba(10, 6, 22, .94);
+  box-shadow: 0 0 0 2px var(--line2); font: 700 18px/1.2 var(--sans); color: var(--ink); transition: opacity .3s; }
+#toast.off { opacity: 0; }
+#boot { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #07040f; font: 900 44px/1 var(--head); color: var(--amber); letter-spacing: .02em; transition: opacity .4s; }
+#boot small { display: block; margin-top: 14px; font: 600 18px/1 var(--sans); color: var(--ink3); letter-spacing: .14em; text-transform: uppercase; text-align: center; }
+#boot.off { opacity: 0; pointer-events: none; }
+
+/* ── Режим показа ────────────────────────────────────────────────────────── */
+@media screen {
+  body.show { height: 100vh; overflow: hidden; }
+  body.show.idle { cursor: none; }
+  .show #stage { position: fixed; left: 50%; top: 50%; overflow: hidden; background: var(--bg); transform: translate(-50%, -50%) scale(var(--k, 1)); }
+  .show .slide { position: absolute; left: 0; top: 0; visibility: hidden; }
+  .show .slide.on { visibility: visible; }
+  .show .slide .route { display: none; }
+  .show .slide.leave { animation: slOut .38s cubic-bezier(.4, 0, .6, 1) both; }
+  .show .slide.leave.back { animation-name: slOutB; }
+  .show .slide.enter .a-in { animation: rise .65s cubic-bezier(.2, .7, .2, 1) both; animation-delay: var(--d, 0ms); }
+  .show [data-step] { opacity: 0; translate: 0 20px; transition: opacity .45s ease, translate .6s cubic-bezier(.2, .7, .2, 1); }
+  .show [data-step].shown { opacity: 1; translate: 0 0; }
+.show .final.wait { opacity: 0; translate: 0 20px; }
+}
+.static #guide, .static #gnav, .static #tpfx, .static .hitbox { display: none; }
+.static .slide { margin: 0 auto 28px; break-after: page; }
+.static .slide:last-child { break-after: auto; }
+@media print { .static .slide { margin: 0; } #notes, #timer, #help, #toast, #boot { display: none !important; } }
+@keyframes rise { from { opacity: 0; translate: 0 28px; } }
+@keyframes slOut { to { opacity: 0; translate: -56px 0; } }
+@keyframes slOutB { to { opacity: 0; translate: 56px 0; } }
+</style>
+
+<div id="stage">
+
+<!-- 1 · Глюк · Жалгасхан -->
+<section class="slide" id="s1" data-label="Глюк" data-stars="80">
+  <div class="glow" style="left:990px;top:40px;width:960px;height:960px"></div>
+  <div class="actor" id="g1" data-poster="g_still" data-noin style="left:1010px;top:36px;width:900px;height:1000px"></div>
+  <div class="hitbox" id="hit1" style="left:1320px;top:150px;width:300px;height:800px" role="button" aria-label="Глюк: кликни — засмеётся"></div>
+  <p class="bubble glitch hide" id="say1" data-noin style="left:1566px;top:86px"><span class="who">Глюк</span><span class="tx">Я — ГЛЮК!</span></p>
+  <h1 class="logo" style="left:112px;top:190px" aria-label="КРОХИ"><span style="--i:0">К</span><span style="--i:1">Р</span><span style="--i:2">О</span><span style="--i:3">Х</span><span style="--i:4">И</span></h1>
+  <svg class="spark" width="64" height="64" viewBox="-32 -32 64 64" style="left:952px;top:176px" aria-hidden="true"><path d="M0 -30 C3 -6 6 -3 30 0 C6 3 3 6 0 30 C-3 6 -6 3 -30 0 C-6 -3 -3 -6 0 -30Z" fill="#fff6e6"/></svg>
+  <p class="night" style="left:124px;top:444px"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M23 3a14 14 0 1 0 8 25A12 12 0 0 1 23 3z" fill="#ffb53d"/></svg>Ночь в детской</p>
+  <p class="lead" style="left:124px;top:530px;width:840px">3D-приключение, где технику чинят по&nbsp;<b>настоящим законам физики</b></p>
+  <p class="team" style="left:124px;top:800px">Жалгасхан · Асмир · Ерсултан</p>
+  <p class="plate" style="left:124px;top:856px;color:var(--ink2)">NIS GameJam 2026 · трек «Физика — главная механика»</p>
+</section>
+
+<!-- 2 · Сюжет · Жалгасхан -->
+<section class="slide" id="s2" data-label="Сюжет">
+  <div class="glow" style="left:1000px;top:60px;width:920px;height:920px"></div>
+  <p class="plate">Сюжет</p>
+  <h1 class="h" style="width:960px">Ночью Глюк взломал всю технику в&nbsp;детской</h1>
+  <div class="hack" data-noin style="left:120px;top:330px;--hd:0ms"><img data-img="s_err1" alt="Приставка: ERROR"><span class="err">Взломано</span></div>
+  <div class="hack" data-noin style="left:440px;top:330px;--hd:170ms"><img data-img="s_err2" alt="Машинка: ERROR"><span class="err">Взломано</span></div>
+  <div class="hack" data-noin style="left:760px;top:330px;--hd:340ms"><img data-img="s_glitch" alt="Сбой"><span class="err">Взломано</span></div>
+  <p class="lead" style="left:120px;top:526px;width:960px">Пульт, фонарик, приставка, гирлянда, будильник… <b class="red">9&nbsp;устройств</b> — и&nbsp;все сломаны</p>
+  <div class="actor" id="g2" data-poster="g_still2" data-noin style="left:1050px;top:70px;width:810px;height:900px"></div>
+  <p class="bubble glitch hide" id="say2" data-noin style="left:1540px;top:62px;width:340px"><span class="who">Глюк</span><span class="tx">Попробуйте почините, крохи! Ха-ха-ха!</span></p>
+  <div class="crew" data-step="1" style="left:120px;top:650px;width:960px">
+    <div class="minis"><img data-img="h_Iskra" alt="Искра"><img data-img="h_Stella" alt="Стелла"><img data-img="h_Volt" alt="Вольт"></div>
+    <div><b>Чинить будут крохи</b><span>мастера ростом 2,3&nbsp;см</span></div>
+  </div>
+  <div class="omchip" data-step="1" style="left:120px;top:858px"><i class="om">Ω</i><div><b>Дед Ом</b><span>наставник по рации: подскажет расчёт</span></div></div>
+</section>
+
+<!-- 3 · Крохи · Жалгасхан -->
+<section class="slide" id="s3" data-label="Крохи">
+  <p class="plate">Герои</p>
+  <h1 class="h">Три крохи — три характера</h1>
+  <div class="beam" style="left:255px;top:150px;--c:var(--iskra)"></div>
+  <div class="beam" style="left:795px;top:150px;--c:var(--stella)"></div>
+  <div class="beam" style="left:1335px;top:150px;--c:var(--volt)"></div>
+  <div class="pad" style="left:255px;top:673px;--c:var(--iskra)"></div>
+  <div class="pad" style="left:795px;top:673px;--c:var(--stella)"></div>
+  <div class="pad" style="left:1335px;top:673px;--c:var(--volt)"></div>
+  <div class="hero" id="hI" data-hero="Iskra" style="left:192px;top:196px" role="img" aria-label="Искра"></div>
+  <div class="hero" id="hS" data-hero="Stella" style="left:732px;top:196px" role="img" aria-label="Стелла"></div>
+  <div class="hero" id="hV" data-hero="Volt" style="left:1272px;top:196px" role="img" aria-label="Вольт"></div>
+  <p class="hname" style="left:170px;top:772px;width:500px;color:var(--iskra)">Искра</p>
+  <p class="hname" style="left:710px;top:772px;width:500px;color:var(--stella)">Стелла</p>
+  <p class="hname" style="left:1250px;top:772px;width:500px;color:var(--volt)">Вольт</p>
+  <p class="hrole" style="left:170px;top:846px;width:500px"><span style="--c:var(--iskra)">Мастер пайки</span></p>
+  <p class="hrole" style="left:710px;top:846px;width:500px"><span style="--c:var(--stella)">Знаток схем</span></p>
+  <p class="hrole" style="left:1250px;top:846px;width:500px"><span style="--c:var(--volt)">Изобретатель</span></p>
+  <p class="hq" style="left:195px;top:894px;width:450px">За работой поёт. Если вдруг стало тихо — значит, что-то уже искрит</p>
+  <p class="hq" style="left:735px;top:894px;width:450px">Даже на&nbsp;обороте фантика у&nbsp;неё поместится схема целого телевизора</p>
+  <p class="hq" style="left:1275px;top:894px;width:450px">В карманах гремят винтики. Помнит, из&nbsp;какой игрушки каждый</p>
+</section>
+
+<!-- 4 · Физика · Асмир -->
+<section class="slide" id="s4" data-label="Физика">
+  <p class="plate">Главная механика · закон Ома</p>
+  <h1 class="h">Физика — это и есть геймплей</h1>
+  <p class="lead" style="left:120px;top:184px;width:1100px">Первая поломка — пульт от&nbsp;телевизора. Батарейки дают <b>3&nbsp;В</b>, светодиоду нужно <b>1,2&nbsp;В</b> и&nbsp;<b>20&nbsp;мА</b></p>
+  <div class="screen" id="scr4" style="left:120px;top:300px;width:1010px;height:568px">
+    <img class="cur" data-img="s_note" alt="Тетрадь с законом Ома"><img data-img="s_burn" alt="10 Ом: ток 180 мА, светодиод сгорел"><img data-img="s_dim" alt="1000 Ом: ток 1,8 мА, еле светит"><img data-img="s_succ" alt="100 Ом: ток 18 мА"><img data-img="s_tvon" alt="Телевизор включился">
+    <span class="tag" id="tag4">в игре · тетрадь, клавиша Tab</span>
+  </div>
+  <div class="fcard" style="left:1180px;top:300px;width:620px">
+    <p class="f">I = (U − U<sub>св</sub>) / R</p>
+    <p class="calc" id="calc4">= (3 − 1,2)&nbsp;В / <b>R</b> = ?</p>
+  </div>
+  <div class="rs" id="rs4" style="left:1180px;top:494px;width:620px"></div>
+  <svg class="gauge" id="gauge4" viewBox="0 0 420 250" style="left:1150px;top:620px;width:420px;height:250px" aria-label="Ток через светодиод"></svg>
+  <p class="read" id="read4" style="left:1606px;top:760px;width:214px">—</p>
+  <div class="verdict" id="v4" style="left:1180px;top:886px;width:640px"><b>Какой резистор?</b><span>в коробке 10, 100 и 1000&nbsp;Ом</span></div>
+  <p class="small" data-step="3" style="left:120px;top:890px;width:1010px;font-size:24px;color:var(--ink)">Игра не говорит «неправильно» — она&nbsp;считает формулу игрока и&nbsp;показывает, что&nbsp;стало с&nbsp;цепью</p>
+</section>
+
+<!-- 5 · 9 законов · Асмир -->
+<section class="slide" id="s5" data-label="9 законов">
+  <p class="plate">Уровни</p>
+  <h1 class="h">9 поломок — 9 законов физики</h1>
+  <div class="tiers" style="left:122px;top:190px"><span style="--c:var(--easy)"><i></i>лёгкие</span><span style="--c:var(--mid)"><i></i>средние</span><span style="--c:var(--hard)"><i></i>трудные</span><span>· починил все лёгкие — открылись средние, потом трудные</span></div>
+  <div class="lvgrid" style="left:120px;top:248px">
+    <div class="lv" style="--c:var(--easy)"><img data-img="d_remote" alt=""><i class="n">1</i><span class="fx">I = U / R</span><p class="t">Пульт от&nbsp;телевизора</p><p class="l">Закон Ома</p></div>
+    <div class="lv" style="--c:var(--easy)"><img data-img="d_flashlight" alt=""><i class="n">2</i><span class="fx">медь ✓ пластик ✗</span><p class="t">Фонарик под&nbsp;кроватью</p><p class="l">Проводники и&nbsp;изоляторы</p></div>
+    <div class="lv" style="--c:var(--easy)"><img data-img="d_nightlight" alt=""><i class="n">3</i><span class="fx">1,5 × 3 = 4,5 В</span><p class="t">Ночник-проектор</p><p class="l">Батарейки последовательно</p></div>
+    <div class="lv" style="--c:var(--mid)"><img data-img="d_lamp" alt=""><i class="n">4</i><span class="fx">I = P / U</span><p class="t">Настольная лампа</p><p class="l">Мощность и&nbsp;предохранитель</p></div>
+    <div class="lv" style="--c:var(--mid)"><img data-img="d_speaker" alt=""><i class="n">5</i><span class="fx">8 ∥ 8 = 4 Ом</span><p class="t">Колонка</p><p class="l">Параллельное соединение</p></div>
+    <div class="lv" style="--c:var(--mid)"><img data-img="d_rc" alt=""><i class="n">6</i><span class="fx">+ к +, 6 В</span><p class="t">Радиоуправляемая машинка</p><p class="l">Полярность и&nbsp;напряжение</p></div>
+    <div class="lv" style="--c:var(--hard)"><img data-img="d_console" alt=""><i class="n">7</i><span class="fx">12 В → 5 В</span><p class="t">Игровая приставка</p><p class="l">Делитель напряжения</p></div>
+    <div class="lv" style="--c:var(--hard)"><img data-img="d_garland" alt=""><i class="n">8</i><span class="fx">6 × 2 = 12 В</span><p class="t">Гирлянда на&nbsp;окне</p><p class="l">Последовательная цепь</p></div>
+    <div class="lv" style="--c:var(--hard)"><img data-img="d_clock" alt=""><i class="n">9</i><span class="fx">T = R · C</span><p class="t">Будильник</p><p class="l">RC-цепочка</p></div>
+  </div>
+  <div class="glow" style="left:1290px;top:300px;width:640px;height:640px"></div>
+  <div class="actor" id="g5" data-poster="g_point" style="left:1320px;top:300px;width:576px;height:640px"></div>
+  <p class="bubble glitch bc hide" id="say5" data-noin style="left:1450px;top:226px;width:360px"><span class="who">Глюк</span><span class="tx">Девять поломок! Спорим, не&nbsp;почините?</span></p>
+  <div class="starcard" data-step="1" style="left:1300px;top:600px;width:540px"><img data-img="s_stars" alt="Починено! Три звезды"><p>★ починил · ★ без ошибок · ★ уложился во время</p></div>
+</section>
+
+<!-- 6 · Детская · Асмир -->
+<section class="slide" id="s6" data-label="Детская">
+  <p class="plate">Открытый мир</p>
+  <h1 class="h">Вся детская — открытый мир</h1>
+  <div class="screen" id="scr6" style="left:120px;top:236px;width:1040px;height:585px">
+    <img class="cur" data-img="s_room" alt="Детская сверху"><img data-img="s_map" alt="Карта поломок"><img data-img="s_hover" alt="Ховерборд">
+    <div class="collage"><img data-img="s_train" alt="Поезд"><img data-img="s_zip" alt="Канатка"><img data-img="s_exc" alt="Экскаватор"><img data-img="s_pc" alt="Компьютер: привет, жюри! мы крохи"></div>
+    <span class="tag" id="tag6">детская сверху</span>
+  </div>
+  <ol class="facts" id="f6" style="left:1212px;top:236px;width:600px">
+    <li><i class="key wide">2,3 см</i><div><b>Рост крохи</b><span>детская 3,6&nbsp;×&nbsp;3&nbsp;м для неё — как для нас <b>8&nbsp;футбольных полей</b></span></div></li>
+    <li data-step="1"><i class="key">M</i><div><b>Карта поломок</b><span>все 9 целей, телепорт в&nbsp;починенные места</span></div></li>
+    <li data-step="2"><i class="key">F</i><div><b>Ховерборд</b><span>доску держат над полом две медные катушки — магнитная подушка</span></div></li>
+    <li data-step="3"><i class="key">★</i><div><b>Аттракционы</b><span>поезд, канатки, экскаватор, машинки и&nbsp;компьютер с&nbsp;клавиатурой</span></div></li>
+  </ol>
+  <p class="small" style="left:120px;top:846px;width:1040px">Всё — внутри одной комнаты, без загрузок: от&nbsp;лагеря под кроватью до&nbsp;гирлянды на&nbsp;окне</p>
+</section>
+
+<!-- 7 · Как сделано · Ерсултан -->
+<section class="slide" id="s7" data-label="Как сделано">
+  <p class="plate">Техника · Godot 4.8</p>
+  <h1 class="h">Всё своё: код, модели и&nbsp;звук</h1>
+  <div class="tiles" style="left:120px;top:236px;width:1140px">
+    <div class="tile"><b><span data-count data-stat="gdLines" data-dur="1400">18 913</span></b><p class="k">строк кода</p><p class="d">физика цепей, 9 поломок, мир, катсцена, интерфейс</p></div>
+    <div class="tile"><b><span data-count data-stat="gens">39</span></b><p class="k">Python-скриптов</p><p class="d">собирают в&nbsp;Blender детскую, мебель, технику, крох и&nbsp;Глюка</p></div>
+    <div class="tile" data-step="1"><b><span data-count data-stat="sounds">63</span></b><p class="k">звука и&nbsp;колыбельная</p><p class="d">синтезированы кодом — без&nbsp;чужих сэмплов</p></div>
+    <div class="tile" data-step="1"><b><span data-count data-stat="tests" data-dur="1400">1 147</span></b><p class="k">автопроверок</p><p class="d">роботы проходят каждую поломку от&nbsp;начала до&nbsp;конца</p></div>
+  </div>
+  <div class="pipe" style="left:120px;top:800px"><span>Blender + Python</span><i>→</i><span>glTF</span><i>→</i><span>Godot 4.8 · Jolt</span><i>→</i><span>Krokhi.exe</span></div>
+  <p class="small" style="left:120px;top:870px;width:1140px"><b class="amber" data-stat="shaders">15</b> своих шейдеров: голограмма Глюка, телепорт, ховерборд, ток в&nbsp;проводах</p>
+  <div class="gcard" data-step="2" style="left:1300px;top:236px;width:500px;height:690px"></div>
+  <div class="actor" id="g7" data-poster="g_surge" data-step="2" style="left:1325px;top:250px;width:450px;height:500px"></div>
+  <div class="gcap" data-step="2" style="left:1320px;top:770px;width:460px"><b>Глюк — модель Жалгасхана</b><span>48 212 треугольников · 50&nbsp;костей<br>7 анимаций · 7 выражений глаза</span></div>
+</section>
+
+<!-- 8 · Итог · Ерсултан -->
+<section class="slide" id="s8" data-label="Итог" data-stars="50">
+  <p class="plate">Итог</p>
+  <h1 class="h" style="width:1240px">Учебник физики, в&nbsp;который хочется играть</h1>
+  <div class="proof" style="left:120px;top:274px;width:700px">
+    <div>9 поломок — 9 законов физики</div>
+    <div>Открытая детская и&nbsp;ховерборд</div>
+    <div>Трое героев и&nbsp;злодей Глюк</div>
+    <div>Модели, звук и&nbsp;музыка — кодом</div>
+  </div>
+  <div class="pad sm" style="left:120px;top:830px;--c:var(--iskra)"></div>
+  <div class="pad sm" style="left:340px;top:830px;--c:var(--stella)"></div>
+  <div class="pad sm" style="left:560px;top:830px;--c:var(--volt)"></div>
+  <div class="hero sm" id="tI" data-hero="Iskra" style="left:90px;top:560px" role="img" aria-label="Искра"></div>
+  <div class="hero sm" id="tS" data-hero="Stella" style="left:310px;top:560px" role="img" aria-label="Стелла"></div>
+  <div class="hero sm" id="tV" data-hero="Volt" style="left:530px;top:560px" role="img" aria-label="Вольт"></div>
+  <p class="tname" style="left:120px;top:890px;width:200px;color:var(--iskra)">Искра</p>
+  <p class="tname" style="left:340px;top:890px;width:200px;color:var(--stella)">Стелла</p>
+  <p class="tname" style="left:560px;top:890px;width:200px;color:var(--volt)">Вольт</p>
+  <div class="glow" style="left:730px;top:300px;width:560px;height:560px"></div>
+  <div class="actor" id="g8" data-poster="g_still" style="left:780px;top:330px;width:450px;height:500px"></div>
+  <p class="bubble glitch" id="say8" data-step="1" style="left:1000px;top:262px;width:380px"><span class="who">Глюк</span><span class="tx">Ладно… в&nbsp;этот раз ваша взяла!</span></p>
+  <a class="qr" href="https://github.com/yussfv1/krokhi-game/releases/latest" style="left:1440px;top:236px" aria-label="QR: скачать игру"><img data-img="qr" alt="QR-код"></a>
+  <p class="qrcap" style="left:1420px;top:614px;width:400px">Скачай и&nbsp;сыграй<span>github.com/yussfv1/krokhi-game</span></p>
+  <div class="final" id="fin8" data-step="1" style="left:700px;top:430px;width:700px"><b>Ещё как<br>починим!</b><span>Спасибо!</span><small>Команда «Крохи»: Жалгасхан · Асмир · Ерсултан</small></div>
+</section>
+
+<!-- Запасные слайды для вопросов: после финала, в дорожку не входят -->
+<section class="slide backup" id="b1" data-label="Резерв">
+  <p class="plate">Резерв · что считает игра</p>
+  <h1 class="h">9 законов — в&nbsp;цифрах</h1>
+  <table class="tbl">
+    <tr><th>Поломка</th><th>Закон</th><th>Что делает игрок</th><th>Расчёт в&nbsp;игре</th></tr>
+    <tr><td><i style="--c:var(--easy)"></i>Пульт</td><td>Закон Ома</td><td>подбирает резистор к&nbsp;ИК-светодиоду</td><td class="n">(3 − 1,2) / 100 = 18 мА</td></tr>
+    <tr><td><i style="--c:var(--easy)"></i>Фонарик</td><td>Проводники и&nbsp;изоляторы</td><td>ищет, через что потечёт ток</td><td class="n">медь — да, пластик — нет</td></tr>
+    <tr><td><i style="--c:var(--easy)"></i>Ночник</td><td>Батарейки последовательно</td><td>переворачивает батарейку</td><td class="n">1,5 + 1,5 + 1,5 = 4,5 В</td></tr>
+    <tr><td><i style="--c:var(--mid)"></i>Лампа</td><td>Мощность</td><td>подбирает предохранитель: 1, 3 или 15 А</td><td class="n">24 / 12 = 2 А → 3 А</td></tr>
+    <tr><td><i style="--c:var(--mid)"></i>Колонка</td><td>Параллельное соединение</td><td>соединяет два динамика по&nbsp;8&nbsp;Ом</td><td class="n">1/R = 1/8 + 1/8 → 4 Ом</td></tr>
+    <tr><td><i style="--c:var(--mid)"></i>Машинка</td><td>Полярность и&nbsp;напряжение</td><td>перепаивает провода мотора, собирает 6&nbsp;В</td><td class="n">1,5 × 4 = 6 В</td></tr>
+    <tr><td><i style="--c:var(--hard)"></i>Приставка</td><td>Делитель напряжения</td><td>подбирает верхний резистор</td><td class="n">12 · 5 / (7 + 5) = 5 В</td></tr>
+    <tr><td><i style="--c:var(--hard)"></i>Гирлянда</td><td>Последовательная цепь</td><td>тестером ищет сгоревшую лампочку</td><td class="n">6 × 2 = 12 В</td></tr>
+    <tr><td><i style="--c:var(--hard)"></i>Будильник</td><td>RC-цепочка</td><td>подбирает конденсатор под&nbsp;тик в&nbsp;1&nbsp;с</td><td class="n">100 кОм × 10 мкФ = 1 с</td></tr>
+  </table>
+</section>
+
+<section class="slide backup" id="b2" data-label="Резерв">
+  <p class="plate">Резерв · управление и&nbsp;запуск</p>
+  <h1 class="h">Как сыграть прямо сейчас</h1>
+  <div class="cols2">
+    <div><h2>Управление</h2>
+      <div class="kl">
+        <i class="key">W A S D</i><span>ходить, мышь — камера</span>
+        <i class="key">Пробел</i><span>прыжок, ещё раз в&nbsp;воздухе</span>
+        <i class="key">E</i><span>взять, припаять, открыть</span>
+        <i class="key">Q</i><span>бросить то, что несёшь</span>
+        <i class="key">F</i><span>ховерборд · Shift — турбо</span>
+        <i class="key">M</i><span>карта поломок и&nbsp;телепорт</span>
+        <i class="key">Tab</i><span>тетрадь с&nbsp;законами</span>
+        <i class="key">H</i><span>подсказка Деда Ома</span>
+        <i class="key">Esc</i><span>пауза и&nbsp;настройки</span>
+      </div>
+    </div>
+    <div><h2>Запуск</h2>
+      <ol>
+        <li>Скачать архив по&nbsp;QR <span>— github.com/yussfv1/krokhi-game</span></li>
+        <li>Распаковать и&nbsp;запустить <b>Krokhi.exe</b> <span>— установка не нужна</span></li>
+        <li>Windows 10 или 11, 64&nbsp;бит <span>— качество графики меняется в&nbsp;настройках</span></li>
+        <li>Начать с&nbsp;пульта у&nbsp;лагеря <span>— Дед Ом ведёт по&nbsp;первой починке</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<div id="tpfx" aria-hidden="true"><i class="fl"></i><i class="bd"></i></div>
+</div>
+
+<div id="notes" hidden></div>
+<div id="timer" hidden></div>
+<div id="toast" class="off"></div>
+<div id="help" hidden>
+  <div><kbd>→</kbd>пробел, кликер, клик справа — дальше</div>
+  <div><kbd>←</kbd>клик слева — назад</div>
+  <div><kbd>F</kbd>во весь экран</div>
+  <div><kbd>N</kbd>текст питча внизу (для репетиции)</div>
+  <div><kbd>T</kbd>таймер репетиции · <kbd>R</kbd>сброс</div>
+  <div><kbd>S</kbd>звук вкл/выкл · клик по Глюку — смеётся</div>
+  <div><kbd>M</kbd>включить анимацию, если её выключила Windows</div>
+  <div><kbd>1</kbd>…<kbd>8</kbd> сразу на слайд · <kbd>9</kbd> запасные слайды</div>
+</div>
+<div id="boot">КРОХИ<small>Глюк загружается…</small></div>
+
+<script id="media" type="application/json">/*MEDIA*/{}</script>
+<script>
+const NOTES = /*NOTES*/null;
+const STATS = /*STATS*/null;
+const IMGS = /*IMGS*/{};
+
+(async () => {
+  const Q = new URLSearchParams(location.search);
+  const STATIC = Q.has('all') || matchMedia('print').matches;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const body = document.body, stage = document.getElementById('stage');
+  const $ = (id) => document.getElementById(id);
+  const slides = [...stage.querySelectorAll('.slide')];
+  const MAIN = slides.filter((s) => !s.classList.contains('backup')).length;
+  const X = (k) => 120 + (1680 / (MAIN - 1)) * Math.min(k, MAIN - 1), LINE = 1032;
+  if ((!reduce || Q.has('motion')) && !STATIC) body.classList.add('motion');
+  body.classList.add(STATIC ? 'static' : 'show');
+  const IMG = (n) => IMGS[n] || '';
+
+  // ── Картинки, цифры из репозитория, неразрывные пробелы
+  stage.querySelectorAll('img[data-img]').forEach((im) => { im.src = IMG(im.dataset.img); im.draggable = false; });
+  const nb = (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  if (STATS) stage.querySelectorAll('[data-stat]').forEach((el) => { const v = STATS[el.dataset.stat]; if (v == null) return; el.textContent = nb(String(v)); if (el.hasAttribute('data-count')) el.dataset.to = v; });
+  const SHORT = 'в|во|на|с|со|к|ко|у|о|об|от|до|по|за|из|без|для|при|про|и|а|но|не|ни|что|как|или|мы|их|это|её|его|ей|под|над';
+  const re = new RegExp(`(^|[\\s«(])(${SHORT}) `, 'giu');
+  const fix = (t) => { let p; do { p = t; t = t.replace(re, (m, a, w) => a + w + ' '); } while (t !== p);
+    return t.replace(/(\d) (?=\p{L})/gu, '$1 ').replace(/ ([—–]) /g, ' $1 '); };
+  stage.querySelectorAll('.slide :is(p, h1, h2, li, td, b, span, div)').forEach((el) => {
+    if (el.closest('svg')) return;
+    for (const n of el.childNodes) if (n.nodeType === 3) n.nodeValue = fix(n.nodeValue);
+  });
+
+  // ── Фон: дорожки платы и звёзды (одинаковые при каждом показе)
+  const rng = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
+  const pcb = (seed) => {
+    const r = rng(seed); let tr = '', pd = '', pl = '';
+    for (let i = 0; i < 15; i++) {
+      const x = Math.round(r() * 48) * 40, y = Math.round(r() * 25) * 40 + 20, dx = r() < .5 ? 1 : -1, dy = r() < .5 ? 1 : -1;
+      const a = 80 + Math.floor(r() * 8) * 40, b = 40 + Math.floor(r() * 4) * 40, c = 80 + Math.floor(r() * 8) * 40;
+      const d = `M${x} ${y}h${dx * a}l${dx * b} ${dy * b}h${dx * c}`, ex = x + dx * (a + b + c), ey = y + dy * b;
+      tr += `<path d="${d}"/>`; pd += `<circle cx="${x}" cy="${y}" r="6"/><circle cx="${ex}" cy="${ey}" r="6"/>`;
+      if (r() < .5) pl += `<path class="pl" d="${d}" style="--len:${Math.round(a + b * 1.414 + c)};animation-duration:${(2.6 + r() * 4).toFixed(1)}s;animation-delay:-${(r() * 6).toFixed(1)}s"/>`;
+    }
+    return `<svg class="pcb" viewBox="0 0 1920 1080" aria-hidden="true"><g class="tr">${tr}</g><g class="pd">${pd}</g><g>${pl}</g></svg>`;
+  };
+  const starsSVG = (seed, n) => { const r = rng(seed); let c = '';
+    for (let i = 0; i < n; i++) c += `<circle cx="${(r() * 1920).toFixed(0)}" cy="${(r() * 760).toFixed(0)}" r="${(0.8 + r() * 1.8).toFixed(1)}" style="animation-duration:${(1.4 + r() * 2.6).toFixed(1)}s;animation-delay:-${(r() * 3).toFixed(1)}s;opacity:${(.2 + r() * .6).toFixed(2)}"/>`;
+    return `<svg class="stars" viewBox="0 0 1920 1080" aria-hidden="true">${c}</svg>`; };
+  slides.forEach((s, k) => { s.insertAdjacentHTML('afterbegin', pcb(k + 7)); if (+s.dataset.stars) s.insertAdjacentHTML('afterbegin', starsSVG(k + 31, +s.dataset.stars)); });
+
+  // ── Слайд 4: резисторы и прибор тока, как в игре
+  const BAND = { 0: '#1b1b1b', 1: '#7a4a2a', 2: '#d63a2f' };
+  const resSVG = (b) => `<svg viewBox="0 0 150 56" aria-hidden="true"><path d="M0 28H24M126 28H150" stroke="#c9c2d6" stroke-width="5" stroke-linecap="round"/><rect x="22" y="9" width="106" height="38" rx="17" fill="#e9c995"/>${b.map((c, i) => `<rect x="${40 + i * 18}" y="9" width="10" height="38" fill="${BAND[c]}"/>`).join('')}<rect x="104" y="9" width="8" height="38" fill="#d4a52c"/></svg>`;
+  const RES = [['10 Ом', [1, 0, 0], 'var(--red)'], ['100 Ом', [1, 0, 1], 'var(--green)'], ['1000 Ом', [1, 0, 2], 'var(--amber)']];
+  $('rs4').innerHTML = RES.map(([t, b, c]) => `<div class="r" style="--c:${c}">${resSVG(b)}<p>${t}</p></div>`).join('');
+  const GA = (I) => I <= 0 ? -90 : -90 + 180 * Math.min(1, Math.max(0, Math.log10(I) / Math.log10(300)));
+  $('gauge4').innerHTML = (() => {
+    const cx = 210, cy = 214, R = 170, pt = (a, r = R) => [cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)];
+    const arc = (a0, a1, r = R) => { const [x0, y0] = pt(a0, r), [x1, y1] = pt(a1, r); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+    const lab = (a, t) => { const [x, y] = pt(a, R + 40); return `<text class="g-z" x="${x.toFixed(0)}" y="${(y + 6).toFixed(0)}" text-anchor="middle">${t}</text>`; };
+    return `<path d="${arc(-90, 90)}" stroke="#241540" stroke-width="40" fill="none"/>` +
+      `<path d="${arc(-88, GA(10) - 1)}" stroke="#ffb53d" stroke-width="28" fill="none" opacity=".9"/>` +
+      `<path d="${arc(GA(10) + 1, GA(30) - 1)}" stroke="#75f07a" stroke-width="28" fill="none"/>` +
+      `<path d="${arc(GA(30) + 1, 88)}" stroke="#ff5c4d" stroke-width="28" fill="none" opacity=".95"/>` +
+      lab(-62, 'тускло') + lab(0, 'норма') + lab(62, 'сгорит') +
+      `<g id="needle" style="transform:rotate(-90deg)"><path d="M204 214 L210 66 L216 214 Z" fill="#fff6e6"/></g><circle cx="210" cy="214" r="15" fill="#fff6e6"/><circle cx="210" cy="214" r="6" fill="#291740"/>` +
+      `<text class="g-t" x="210" y="248" text-anchor="middle">ток через светодиод</text>`;
+  })();
+
+  // ── Счётчики
+  const fmt = (v, dec, sign) => { const s = Math.abs(v).toFixed(dec).split('.'); const int = nb(s[0]);
+    return (v < 0 ? '−' : sign && v > 0 ? '+' : '') + int + (dec ? ',' + s[1] : ''); };
+  const counters = [...stage.querySelectorAll('[data-count]')];
+  counters.forEach((el) => { const m = el.textContent.match(/^[−+-]?[\d   ]*\d(?:[.,]\d+)?/); el.dataset.suffix = el.textContent.slice(m ? m[0].length : 0); });
+  const setCount = (el, t) => { const d = el.dataset, to = +d.to, from = +(d.from || 0), v = from + (to - from) * t;
+    el.textContent = fmt(t >= 1 ? to : (d.dec ? v : Math.round(v)), +(d.dec || 0), d.sign !== undefined) + (d.suffix || ''); };
+  const runCount = (el) => { const t0 = performance.now(), dur = +(el.dataset.dur || 1200);
+    const f = (now) => { const t = Math.min(1, (now - t0) / dur); setCount(el, 1 - (1 - t) ** 3); if (t < 1) el._raf = requestAnimationFrame(f); };
+    cancelAnimationFrame(el._raf); el._raf = requestAnimationFrame(f); };
+
+  // ── Видео и звуки: base64 внутри файла → blob-ссылки
+  const URLS = {};
+  const SFX = (() => {
+    let ctx = null, on = !Q.has('mute'); const raw = {}, buf = {};
+    const init = () => { if (ctx) return; const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      try { ctx = new C(); } catch { return; }
+      for (const [n, b] of Object.entries(raw)) b.arrayBuffer().then((ab) => ctx.decodeAudioData(ab)).then((d) => { buf[n] = d; }, () => {}); };
+    return {
+      add: (n, blob) => { raw[n] = blob; }, init,
+      unlock: () => { init(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
+      play: (n, gain = 1, delay = 0) => { if (!on || !ctx || !buf[n]) return; if (ctx.state !== 'running') ctx.resume().catch(() => {});
+        const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf[n]; g.gain.value = gain; s.connect(g); g.connect(ctx.destination); s.start(ctx.currentTime + delay); },
+      toggle: () => (on = !on),
+    };
+  })();
+  if (!STATIC) {
+    const el = $('media'), M = el ? JSON.parse(el.textContent || '{}') : {}; el?.remove();
+    const TYPE = { mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg' };
+    const blob = (b64, type) => { const bin = atob(b64), n = bin.length, u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type }); };
+    for (const [f, b64] of Object.entries(M)) {
+      const ext = f.split('.').pop(), name = f.replace(/^.*\//, '').replace(/\.\w+$/, '');
+      try { const b = blob(b64, TYPE[ext]); if (ext === 'mp3') SFX.add(name, b); else URLS[name] = URL.createObjectURL(b); } catch (e) { console.warn('media', f, e); }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    SFX.init();
+  } else $('media')?.remove();
+
+  // Актёр: стопка <video> в одном месте; play(имя) — показать клип, then — что после, fade — растворение
+  const Actor = (host) => {
+    const vids = {}; let cur = null;
+    const poster = () => { const p = host.dataset.poster || (host.dataset.hero && 'h_' + host.dataset.hero); if (!p || host.querySelector('img')) return;
+      host.insertAdjacentHTML('beforeend', `<img class="on" alt="" src="${IMG(p)}">`); };
+    const get = (n) => { if (vids[n]) return vids[n]; if (!URLS[n]) return null;
+      const v = document.createElement('video'); v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true;
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.src = URLS[n]; v.addEventListener('error', poster); host.appendChild(v); return (vids[n] = v); };
+    return {
+      play(n, { loop = false, fade = 0, then = null } = {}) {
+        const v = get(n); if (!v) { poster(); return; }
+        host.querySelector('img.on')?.classList.remove('on');
+        cur = v; v.loop = loop; v.onended = then ? () => { if (cur === v) then(); } : null;
+        host.style.setProperty('--fade', `${fade}ms`);
+        try { v.currentTime = 0; } catch {}
+        const show = () => { if (cur !== v) return; v.classList.add('on');
+          for (const k in vids) { const o = vids[k]; if (o === v) continue; o.classList.remove('on'); if (fade) setTimeout(() => { if (cur !== o) o.pause(); }, fade + 40); else o.pause(); } };
+        const p = v.play(); if (p && p.then) p.then(show, () => { poster(); }); else show();
+      },
+      stop() { cur = null; for (const k in vids) { vids[k].pause(); vids[k].classList.remove('on'); } },
+      poster,
+    };
+  };
+  const A = {}; stage.querySelectorAll('.actor, .hero').forEach((h) => { A[h.id] = Actor(h); });
+  if (STATIC) Object.values(A).forEach((a) => a.poster());
+
+  // ── Таймеры слайда (сбрасываются при переходе)
+  const TM = new Set();
+  const later = (ms, fn) => { const id = setTimeout(() => { TM.delete(id); fn(); }, ms); TM.add(id); return id; };
+  const clearLater = () => { TM.forEach(clearTimeout); TM.clear(); };
+  const bubble = (id, html, instant) => { const b = $(id); if (!b) return; const tx = b.querySelector('.tx') || b;
+    if (html == null) { b.classList.add('hide'); return; }
+    const was = b.classList.contains('hide'), changed = tx.innerHTML !== html; tx.innerHTML = html; b.classList.remove('hide', 'gone');
+    if (!instant && (was || changed)) { b.classList.remove('say'); void b.offsetWidth; b.classList.add('say'); } };
+  const jit = (id) => { const h = $(id); h.classList.remove('jit'); void h.offsetWidth; h.classList.add('jit'); };
+  const screenTo = (id, n) => [...$(id).children].filter((c) => !c.classList.contains('tag')).forEach((c, k) => c.classList.toggle('cur', k === n));
+  const cheer = (id, ms) => later(ms, () => { const n = $(id).dataset.hero; SFX.play('jump', .45);
+    A[id].play(`h_${n}_cheer`, { then: () => A[id].play(`h_${n}_loop`, { loop: true }) }); });
+  const heroLoop = (id) => A[id].play(`h_${$(id).dataset.hero}_loop`, { loop: true });
+
+  // ── Что происходит на каждом шаге слайда (HOOK) и при входе на слайд (ENTER)
+  const HELLO = ['Я — ГЛЮК!', 'Вся техника в&nbsp;этой комнате теперь — МОЯ!', 'Попробуйте почините, крохи!', 'Ха-ха-ха!'];
+  const LINE2 = 'Попробуйте почините, крохи! Ха-ха-ха!';
+  const R4 = [
+    { img: 0, tag: 'в игре · тетрадь, клавиша Tab', calc: '= (3 − 1,2)&nbsp;В / <b>R</b> = ?', I: 0, read: '—', v: 'Какой резистор?', vc: '', d: 'в коробке 10, 100 и 1000&nbsp;Ом', sel: -1 },
+    { img: 1, tag: 'в игре · поставили 10 Ом', calc: '= 1,8&nbsp;В / 10&nbsp;Ом = <b class="red">180&nbsp;мА</b>', I: 180, read: '180 мА', v: 'Сгорел!', vc: 'red', d: 'ток в 9 раз больше нормы', sel: 0, snd: 'burn' },
+    { img: 2, tag: 'в игре · поставили 1000 Ом', calc: '= 1,8&nbsp;В / 1000&nbsp;Ом = <b class="amber">1,8&nbsp;мА</b>', I: 1.8, read: '1,8 мА', v: 'Еле светит', vc: 'amber', d: 'ток в 11 раз меньше нормы', sel: 2, snd: 'dim' },
+    { img: 3, tag: 'в игре · поставили 100 Ом', calc: '= 1,8&nbsp;В / 100&nbsp;Ом = <b class="green">18&nbsp;мА</b>', I: 18, read: '18 мА', v: 'Работает!', vc: 'green', d: 'зелёная зона — телевизор включается', sel: 1, snd: 'ir_pulse' },
+  ];
+  const T6 = ['детская сверху · 3,6 × 3 м', 'в игре · карта поломок, клавиша M', 'в игре · ховерборд, клавиша F', 'в игре · аттракционы'];
+  const HOOK = {
+    s4(n, instant, fwd) {
+      const c = R4[n] || R4[0]; screenTo('scr4', c.img); $('tag4').textContent = c.tag; $('calc4').innerHTML = c.calc;
+      const rs = $('rs4'); rs.classList.toggle('picked', c.sel >= 0); [...rs.children].forEach((r, k) => r.classList.toggle('sel', k === c.sel));
+      $('needle').style.transform = `rotate(${GA(c.I).toFixed(1)}deg)`; const rd = $('read4'); rd.textContent = c.read; rd.className = `read ${c.vc}`;
+      const v = $('v4'); v.className = `verdict ${c.vc}`; v.innerHTML = `<b>${c.v}</b><span>${c.d}</span>`;
+      if (!instant) { void v.offsetWidth; v.classList.add('pop'); }
+      if (fwd && !instant) {
+        if (c.snd) SFX.play(c.snd, .8);
+        if (n === 1) { const s = $('scr4'); s.classList.remove('burnt'); void s.offsetWidth; s.classList.add('burnt'); SFX.play('zap', .5); }
+        if (n === 3) later(1500, () => { screenTo('scr4', 4); $('tag4').textContent = 'в игре · телевизор включился!'; SFX.play('tv_on', .8); SFX.play('success', .5, .3); });
+      }
+    },
+    s5(n, instant, fwd) {
+      if (n >= 1) bubble('say5', 'Э-э… Как?! Три звезды?!', instant);
+      else if (!instant) bubble('say5', 'Девять поломок! Спорим, не&nbsp;почините?', true);
+      if (n >= 1 && fwd && !instant) { SFX.play('star', .55); jit('g5'); }
+    },
+    s6(n) { screenTo('scr6', n); $('tag6').textContent = T6[n] || T6[0]; [...$('f6').children].forEach((li, k) => li.classList.toggle('past', k < n)); },
+    s8(n, instant, fwd) {
+      $('say8').classList.remove('gone');
+      if (n >= 1 && fwd && !instant) {
+        SFX.play('glitch_short', .6);
+        later(1500, () => { A.g8.play('g_tp_out', { fade: 140, then: () => A.g8.stop() }); SFX.play('villain_laugh', .45); SFX.play('tp_charge', .75, .5); SFX.play('tp_out', .9, 1.42); });
+        later(3200, () => { $('say8').classList.add('gone'); });
+        $('fin8').classList.add('wait');
+        later(3500, () => { $('fin8').classList.remove('wait'); ['tI', 'tS', 'tV'].forEach((id, k) => cheer(id, k * 220)); SFX.play('chime_up', .6); SFX.play('success', .45, .15); });
+      } else { $('fin8').classList.remove('wait'); if (n === 0 && !instant && !STATIC) A.g8.play('g_loop2', { loop: true, fade: 220 }); }
+    },
+  };
+  let s1Played = false, hi = 0;
+  const ENTER = {
+    s1(how) {
+      if (!s1Played) { s1Played = true; bubble('say1', null); A.g1.play('g_intro', { then: () => A.g1.play('g_loop', { loop: true }) });
+        later(1300, () => { bubble('say1', HELLO[0]); SFX.play('glitch_short', .5); }); }
+      else { A.g1.play('g_loop', { loop: true, fade: 260 }); bubble('say1', HELLO[hi], true); }
+    },
+    s2(how) {
+      const hk = [...$('s2').querySelectorAll('.hack')];
+      if (how === 'tp') {
+        bubble('say2', null); hk.forEach((h) => h.classList.remove('hit'));
+        A.g2.play('g_tp_in', { then: () => A.g2.play('g_loop2', { loop: true }) }); SFX.play('tp_in', .9);
+        later(1450, () => { hk.forEach((h) => h.classList.add('hit')); SFX.play('glitch', .7); SFX.play('zap', .4, .2); });
+        later(3550, () => { bubble('say2', LINE2); SFX.play('villain_laugh', .7); });
+      } else { A.g2.play('g_loop2', { loop: true, fade: 240 }); hk.forEach((h) => h.classList.add('hit')); bubble('say2', LINE2, true); }
+    },
+    s3(how) { ['hI', 'hS', 'hV'].forEach(heroLoop); if (how !== 'back') ['hI', 'hS', 'hV'].forEach((id, k) => cheer(id, 450 + k * 380)); },
+    s5() { bubble('say5', null); A.g5.play('g_point', { then: () => A.g5.play('g_loop2', { loop: true }) });
+      later(700, () => { bubble('say5', step >= 1 ? 'Э-э… Как?! Три звезды?!' : 'Девять поломок! Спорим, не&nbsp;почините?'); SFX.play('glitch_short', .5); });
+      later(1350, () => SFX.play('villain_laugh', .35)); },
+    s7() { A.g7.play('g_loop2', { loop: true }); },
+    s8() { ['tI', 'tS', 'tV'].forEach(heroLoop); if (step >= 1) { A.g8.stop(); $('say8').classList.add('gone'); } else A.g8.play('g_loop2', { loop: true }); },
+  };
+  const LEAVE = {
+    s1: () => A.g1.stop(), s2: () => A.g2.stop(), s3: () => ['hI', 'hS', 'hV'].forEach((id) => A[id].stop()),
+    s5: () => A.g5.stop(), s7: () => A.g7.stop(), s8: () => ['tI', 'tS', 'tV', 'g8'].forEach((id) => A[id].stop()),
+  };
+
+  // ── Медная дорожка: станции — слайды, по ней бегут трое крох
+  const routeSVG = (k) => {
+    let g = `<path d="M120 ${LINE}H1800" stroke="#33234f" stroke-width="5" stroke-linecap="round"/>`;
+    if (k > 0) g += `<path class="pass" d="M120 ${LINE}H${X(k)}" stroke="#ffb53d" stroke-width="5" stroke-linecap="round" style="filter:drop-shadow(0 0 6px rgba(255,181,61,.8))"/>`;
+    for (let j = 0; j < MAIN; j++) {
+      const x = X(j), done = j < k, cur = j === k;
+      g += cur ? `<circle cx="${x}" cy="${LINE}" r="15" fill="#120b23" stroke="#ffb53d" stroke-width="4" style="filter:drop-shadow(0 0 8px rgba(255,181,61,.9))"/><circle cx="${x}" cy="${LINE}" r="6" fill="#ffd46b"/>`
+        : `<circle cx="${x}" cy="${LINE}" r="9" fill="#120b23" stroke="${done ? '#ffb53d' : '#4a3478'}" stroke-width="3.5"/><circle cx="${x}" cy="${LINE}" r="3" fill="${done ? '#ffb53d' : '#4a3478'}"/>`;
+      g += `<text class="st-l${cur ? ' cur' : ''}" x="${x}" y="${LINE + 38}" text-anchor="middle">${slides[j].dataset.label}</text>`;
+    }
+    return g;
+  };
+  const trio = () => ['Volt', 'Stella', 'Iskra'].map((n) => `<i class="rn"><b class="run" style="background-image:url(${IMG('r_' + n)})"></b><b class="idle" style="background-image:url(${IMG('h_' + n)})"></b></i>`).join('');
+  const maxStep = (k) => Math.max(0, ...[...slides[k].querySelectorAll('[data-step]')].map((e) => +e.dataset.step));
+
+  if (STATIC) {
+    slides.forEach((s, k) => {
+      const kk = Math.min(k, MAIN - 1);
+      s.insertAdjacentHTML('beforeend', `<svg class="route" viewBox="0 0 1920 1080" aria-hidden="true">${routeSVG(kk)}</svg>`);
+      if (k > 0 && k < MAIN) s.insertAdjacentHTML('beforeend', `<div style="position:absolute;left:${X(kk) - 80}px;top:${LINE - 66}px;width:160px;height:70px;z-index:7"><div class="fl" style="position:absolute;inset:0">${trio()}</div></div>`);
+      s.querySelectorAll('[data-step]').forEach((e) => e.classList.add('shown'));
+      s.querySelectorAll('.hack').forEach((h) => h.classList.add('hit'));
+      HOOK[s.id]?.(maxStep(k), true, false);
+    });
+    screenTo('scr4', 4); $('tag4').textContent = 'в игре · телевизор включился!';
+    $('g8').style.display = 'none'; $('say8').style.display = 'none';
+    $('say1').querySelector('.tx').innerHTML = HELLO[0]; $('say2').classList.remove('hide'); $('say5').classList.remove('hide'); $('say1').classList.remove('hide');
+    counters.forEach((el) => setCount(el, 1));
+    $('boot').remove();
+    return;
+  }
+
+  // ── Режим показа
+  const fit = () => { const W = innerWidth, H = innerHeight; stage.style.setProperty('--k', Math.min(W / 1920, H / 1080)); };
+  fit(); addEventListener('resize', fit);
+  stage.insertAdjacentHTML('beforeend', `<svg class="route" id="gnav" viewBox="0 0 1920 1080" aria-hidden="true"></svg><div id="guide" class="gone"><div class="fl">${trio()}</div></div>`);
+  const gnav = $('gnav'), guide = $('guide');
+  stage.querySelectorAll('a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
+  slides.forEach((s) => { let i = 0;
+    for (const el of s.children) {
+      if (el.matches('.pcb, .stars, .glow, .route') || el.hasAttribute('data-step') || el.hasAttribute('data-noin')) continue;
+      el.style.setProperty('--d', `${60 + i++ * 70}ms`); el.classList.add('a-in');
+    } });
+
+  let cur = -1, step = 0, gx = X(0), raf = 0, outT = 0, hopT = 0, busy = false;
+  const apply = (k, instant, fwd) => {
+    const s = slides[k];
+    s.querySelectorAll('[data-step]').forEach((e) => e.classList.toggle('shown', +e.dataset.step <= step));
+    s.querySelectorAll('[data-count]').forEach((el) => {
+      const host = el.closest('[data-step]'), need = host ? +host.dataset.step : 0;
+      if (need > step) { setCount(el, 0); el.dataset.done = ''; }
+      else if (instant && el.dataset.done) setCount(el, 1);
+      else if (!el.dataset.done) { el.dataset.done = '1'; runCount(el); }
+    });
+    HOOK[s.id]?.(step, instant, fwd);
+    renderNotes();
+  };
+  const placeGuide = (x, flip) => { guide.style.transform = `translate(${(x - 80).toFixed(1)}px, ${LINE - 66}px)`; guide.classList.toggle('flip', flip); };
+  const walkTo = (k, done) => {
+    cancelAnimationFrame(raf);
+    const x0 = gx, x1 = X(k), dist = Math.abs(x1 - x0);
+    if (dist < 1) { placeGuide(x1, false); done(); return; }
+    guide.classList.add('run');
+    const dur = Math.min(1600, Math.max(650, dist * 2.4)), t0 = performance.now(), flip = x1 < x0;
+    const f = (now) => { const t = Math.min(1, (now - t0) / dur), e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      gx = x0 + (x1 - x0) * e; placeGuide(gx, flip); gnav.querySelector('.pass')?.setAttribute('d', `M120 ${LINE}H${Math.max(120, gx).toFixed(1)}`);
+      if (t < 1) raf = requestAnimationFrame(f); else { guide.classList.remove('run'); placeGuide(x1, false); done(); } };
+    raf = requestAnimationFrame(f);
+  };
+  const go = (k, fromEnd = false, how = '') => {
+    k = Math.max(0, Math.min(slides.length - 1, k)); if (k === cur) return;
+    const prev = cur; cur = k;
+    history.replaceState(null, '', `#${k + 1}`);
+    clearTimeout(outT); clearLater();
+    slides.forEach((s, j) => { if (j !== k && j !== prev) s.classList.remove('on', 'enter', 'leave', 'back'); });
+    if (prev >= 0) {
+      const o = slides[prev]; o.classList.remove('enter');
+      if (how === 'tp') { o.classList.remove('on', 'leave', 'back'); LEAVE[o.id]?.(); }
+      else { o.classList.toggle('back', k < prev); o.classList.add('leave');
+        outT = setTimeout(() => { if (slides[cur] !== o) { o.classList.remove('on', 'leave', 'back'); LEAVE[o.id]?.(); } }, 400); }
+    }
+    const s = slides[k];
+    s.classList.remove('leave', 'back', 'enter'); void s.offsetWidth; s.classList.add('on', 'enter');
+    step = fromEnd ? maxStep(k) : 0;
+    s.querySelectorAll('[data-count]').forEach((el) => { el.dataset.done = ''; });
+    gnav.innerHTML = routeSVG(Math.min(k, MAIN - 1));
+    gnav.querySelector('.pass')?.setAttribute('d', `M120 ${LINE}H${Math.max(120, gx).toFixed(1)}`);
+    if (k === 0 || k >= MAIN) { guide.classList.add('gone'); if (k === 0) { gx = X(0); placeGuide(gx, false); } }
+    else { if (prev <= 0) { gx = X(0); placeGuide(gx, false); } guide.classList.remove('gone'); }
+    apply(k, true, false);
+    ENTER[s.id]?.(how || (prev > k ? 'back' : 'fwd'));
+    if (k > 0 && k < MAIN) walkTo(k, () => { if (cur !== k) return; guide.classList.remove('hop'); void guide.offsetWidth; guide.classList.add('hop');
+      clearTimeout(hopT); hopT = setTimeout(() => guide.classList.remove('hop'), 800); });
+    if (timerOn && !t0 && k > 0) t0 = performance.now();
+  };
+  // Телепорт 1 → 2: Глюк заряжается, вытягивается в луч и исчезает; вспышка — и он уже на слайде 2
+  const teleport = () => {
+    busy = true; bubble('say1', null);
+    A.g1.play('g_tp_out', { fade: 160 });
+    SFX.play('villain_laugh', .5); SFX.play('tp_charge', .85, .5); SFX.play('tp_out', 1, 1.42);
+    later(1600, () => { const f = $('tpfx'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+      stage.classList.remove('tpjit'); void stage.offsetWidth; stage.classList.add('tpjit'); setTimeout(() => stage.classList.remove('tpjit'), 600); SFX.play('glitch', .8); });
+    later(1780, () => { busy = false; go(1, false, 'tp'); });
+  };
+  const next = () => { if (busy) return; if (step < maxStep(cur)) { step++; apply(cur, false, true); } else if (cur === 0) teleport(); else go(cur + 1); };
+  const prevStep = () => { if (busy) return; if (step > 0) { step--; apply(cur, true, false); } else go(cur - 1, true); };
+
+  // Клик по Глюку на титуле: смеётся, дёргается и говорит следующую реплику
+  $('hit1').addEventListener('click', (e) => { e.stopPropagation(); SFX.unlock(); if (busy) return; hi = (hi + 1) % HELLO.length; bubble('say1', HELLO[hi]);
+    SFX.play(hi % 2 ? 'villain_laugh' : 'glitch_short', .8); jit('g1'); });
+  ['hI', 'hS', 'hV', 'tI', 'tS', 'tV'].forEach((id) => $(id).addEventListener('click', (e) => { e.stopPropagation(); SFX.unlock(); cheer(id, 0); }));
+
+  // ── Текст питча (N), таймер (T), справка (H)
+  const notes = $('notes'), timer = $('timer'), help = $('help'), toast = $('toast');
+  let timerOn = false, t0 = 0, tickT = 0, toastT = 0;
+  const say = (t) => { toast.textContent = t; toast.classList.remove('off'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.add('off'), 1400); };
+  const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const LIMIT = NOTES?.limitSec || 300;
+  function renderNotes() {
+    if (notes.hidden || !NOTES) return;
+    const n = NOTES.slides[cur]; if (!n) { notes.innerHTML = '<div class="now">Запасной слайд — для ответов на вопросы</div>'; return; }
+    const p = NOTES.people[n.who];
+    notes.innerHTML = (cur === 0 && step === 0 && NOTES.hook ? `<div class="hook">Сначала ${NOTES.hook.who}: ${NOTES.hook.text}<small>${NOTES.hook.how}</small></div>` : '') +
+      `<div class="who" style="color:${p.color}">${p.name} · слайд ${cur + 1} из ${MAIN} · план ${mmss(n.start)}–${mmss(n.end)}</div>` +
+      `<div class="now">${n.parts[step] ?? ''}</div>` + (n.parts[step + 1] ? `<div class="next">дальше (клик): ${n.parts[step + 1]}</div>` : `<div class="next">дальше — следующий слайд</div>`) +
+      (n.cues?.[step] ? `<div class="cue">на экране: ${n.cues[step]}</div>` : '');
+  }
+  function tick() {
+    if (!timerOn) return;
+    const el = t0 ? (performance.now() - t0) / 1000 : 0, n = NOTES?.slides[cur];
+    timer.className = el > LIMIT ? 'over' : n && el > n.end + 5 ? 'late' : '';
+    timer.innerHTML = `${mmss(el)} из ${mmss(LIMIT)}<small>${n ? `план слайда: ${mmss(n.start)}–${mmss(n.end)}${el > n.end + 5 ? ' · опаздываем' : ''}` : 'запасной слайд'}</small>`;
+  }
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    SFX.unlock();
+    const k = e.key;
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); next(); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prevStep(); }
+    else if (k === 'Home') go(0); else if (k === 'End') go(MAIN - 1);
+    else if (/^[1-8]$/.test(k) && !busy) go(+k - 1); else if (k === '9' && !busy) go(MAIN);
+    else if (e.code === 'KeyF') { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
+    else if (e.code === 'KeyN') { notes.hidden = !notes.hidden; renderNotes(); }
+    else if (e.code === 'KeyT') { timerOn = !timerOn; timer.hidden = !timerOn; clearInterval(tickT); if (timerOn) { if (cur > 0 && !t0) t0 = performance.now(); tickT = setInterval(tick, 250); tick(); } }
+    else if (e.code === 'KeyR') { t0 = cur > 0 ? performance.now() : 0; tick(); }
+    else if (e.code === 'KeyS') say(SFX.toggle() ? 'Звук включён' : 'Звук выключен');
+    else if (e.code === 'KeyM') { body.classList.toggle('motion'); say(body.classList.contains('motion') ? 'Анимация включена' : 'Анимация выключена'); }
+    else if (e.code === 'KeyH' || k === '?') help.hidden = !help.hidden;
+    else if (k === 'Escape') { help.hidden = true; notes.hidden = true; }
+  });
+  addEventListener('pointerdown', () => SFX.unlock());
+  stage.addEventListener('click', (e) => { if (e.target.closest('a, .hitbox, .hero')) return; const r = stage.getBoundingClientRect(); ((e.clientX - r.left) < r.width * 0.3 ? prevStep : next)(); });
+  let idleT = 0;
+  addEventListener('mousemove', () => { body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => body.classList.add('idle'), 1800); });
+  addEventListener('hashchange', () => { const k = parseInt(location.hash.slice(1), 10) - 1; if (!Number.isNaN(k) && !busy) go(k); });
+  window.__deck = { go, next, prev: prevStep, get cur() { return cur; }, get step() { return step; }, get busy() { return busy; } };
+  $('boot').classList.add('off'); setTimeout(() => $('boot').remove(), 500);
+  go(Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1), 10) || 1) - 1)));
+})();
+</script>

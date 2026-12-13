@@ -40,3 +40,6 @@ __pycache__/
 
 # Сборка Глюка (Blender)
 /art/glitch/build/
+
+# Профиль Edge для печати PDF презентации
+/pitch/deck/out/

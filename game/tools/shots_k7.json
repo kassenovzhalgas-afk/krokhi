@@ -1,0 +1,15 @@
+{"frames": 30, "shots": [
+ {"name": "k7_menu", "call": "dev_menu", "args": ["main"], "frames": 220},
+ {"name": "k7_menu2", "frames": 60},
+ {"name": "k7_hide", "call": "dev_menu", "args": [""], "frames": 10},
+ {"name": "k7_r0", "call": "dev_area", "args": ["remote"], "hero": [-4, 0.1, 60], "hero_yaw": 200, "frames": 60},
+ {"name": "k7_r_cover", "call": "dev_hud", "args": [false], "hero": [-4, 0.1, 60], "hero_yaw": 200, "cam": [1.5, 3.6, 47.5], "look": [-1.5, 2.2, 62.0], "focus": 13.9, "frames": 60},
+ {"name": "k7_r_carry", "call": "dev_skip", "args": ["carry"], "hero": [3, 0.1, 44], "hero_yaw": 165, "cam": [8.5, 4.2, 35.5], "look": [3.0, 3.6, 44.0], "focus": 10, "frames": 90},
+ {"name": "k7_r_hud", "call": "dev_hud", "args": [true], "frames": 20},
+ {"name": "k7_r_note", "call": "dev_notebook", "frames": 60},
+ {"name": "k7_r_note_off", "call": "dev_notebook", "args": [false], "frames": 30},
+ {"name": "k7_r_succ", "call": "dev_skip", "args": ["success"], "hero": [-12, 3, -56], "hero_yaw": 180, "frames": 190},
+ {"name": "k7_r_rings", "frames": 120},
+ {"name": "k7_r_tv", "frames": 120},
+ {"name": "k7_end", "frames": 5}
+]}
