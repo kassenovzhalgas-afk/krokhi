@@ -7,6 +7,13 @@ GODOT="${GODOT:-godot}"
 GODOT="$(command -v "$GODOT")"
 case "$("$GODOT" --version)" in 4.8.stable*) ;; *) echo "Ожидается Godot 4.8 stable"; exit 1 ;; esac
 root="$PWD"
+# Windows: официальный exe Godot 4.8 с подписью Prehensile Tales B.V. (Godot_v4.8-stable_win64.exe
+# с godotengine.org), игра лежит рядом в Krokhi.pck. Шаблоны экспорта Godot не подписаны, а вклеенный
+# .pck стирает подпись — тогда SmartScreen показывает красное «Система Windows защитила ваш компьютер».
+# Поэтому exe копируется без изменений, а целостность подписи проверяет tools/check_win_signature.py.
+WIN_EXE="${GODOT_WIN_EXE:-$root/engine/Godot_v4.8-stable_win64.exe}"
+WIN_ARM64_EXE="${GODOT_WIN_ARM64_EXE:-}"
+engine_hash="$("$GODOT" --version | sed -E 's/.*\.([0-9a-f]{9})$/\1/')"
 dest="$root/build/release"
 mkdir -p "$dest"
 # Не подписываем .app внутри синхронизируемой папки. Finder может добавить служебные атрибуты.
@@ -38,9 +45,32 @@ pack_game() {
     fi
     echo "OK $name"
 }
+pack_windows() {
+    local preset="$1" name="$2" exe="$3" dir="$stage/$2"
+    python3 tools/check_win_signature.py "$exe"
+    LC_ALL=C grep -aq "$engine_hash" "$exe" || { echo "$exe собран не из той же версии Godot ($engine_hash)"; exit 1; }
+    mkdir -p "$dir"
+    "$GODOT" --headless --path game --export-pack "$preset" "$dir/Krokhi.pck" > "$dest/$name.log" 2>&1
+    if grep -E 'SCRIPT ERROR|^ERROR:|^WARNING:' "$dest/$name.log"; then exit 1; fi
+    test -s "$dir/Krokhi.pck"
+    cp "$exe" "$dir/Krokhi.exe"
+    cmp "$exe" "$dir/Krokhi.exe"
+    cp -R licenses "$dir/"
+    cp tools/START.txt "$dir/"
+    (cd "$stage" && zip -Xqr "$name.zip" "$name")
+    unzip -tq "$stage/$name.zip"
+    unzip -oq "$stage/$name.zip" "$name/Krokhi.exe" -d "$stage/unzipped"
+    python3 tools/check_win_signature.py "$stage/unzipped/$name/Krokhi.exe"
+    mv "$stage/$name.zip" "$dest/"
+    echo "OK $name"
+}
 pack_game "macOS" Krokhi-macOS Krokhi.app
-pack_game "Windows Desktop" Krokhi-Windows-x64 Krokhi.exe
+pack_windows "Windows Desktop" Krokhi-Windows-x64 "$WIN_EXE"
 pack_game "Linux" Krokhi-Linux-x64 Krokhi
-pack_game "Windows ARM64" Krokhi-Windows-ARM64 Krokhi.exe
+if [[ -n "$WIN_ARM64_EXE" ]]; then
+    pack_windows "Windows ARM64" Krokhi-Windows-ARM64 "$WIN_ARM64_EXE"
+else
+    echo "Windows ARM64 пропущен: укажите GODOT_WIN_ARM64_EXE (официальный Godot_v4.8-stable_windows_arm64.exe). x64-версия работает на ARM через эмуляцию."
+fi
 pack_game "Linux ARM64" Krokhi-Linux-ARM64 Krokhi
 (cd "$dest" && shasum -a 256 Krokhi-*.zip Krokhi-*.tar.gz > SHA256SUMS.txt)

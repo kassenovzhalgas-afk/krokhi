@@ -4,6 +4,12 @@
 
 Глюк сломал девять приборов в детской. Выбери Искру, Стеллу или Вольта, прыгни на пульт у лагеря и заберись под крышку. Внутри придётся припаять провод, рассчитать сопротивление и нажать POWER собственным весом. Если всё верно, в комнате заработает телевизор.
 
+## [Скачать игру для Windows](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Windows-x64.zip)
+
+Распакуйте архив целиком и запустите `Krokhi.exe`. Godot устанавливать не нужно. `Krokhi.exe` — официальный движок Godot 4.8 с цифровой подписью издателя Prehensile Tales B.V., а игра лежит рядом в `Krokhi.pck`. Держите оба файла в одной папке. Для Mac и Linux есть проект для Godot ниже и [готовые приложения](#готовые-приложения).
+
+[Контрольная сумма для Windows](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Windows-x64.zip.sha256)
+
 ## [Скачать проект для Godot 4.8 · Windows, macOS и Linux](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Godot-4.8.zip)
 
 1. Скачайте [Godot 4.8 stable](https://godotengine.org/download/archive/4.8-stable/) для своей системы. Подойдёт стандартная версия без .NET.
@@ -16,21 +22,22 @@
 
 [Контрольная сумма проекта](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Godot-4.8.zip.sha256)
 
-## Готовые приложения для участников NIS GameJam
+## Готовые приложения
 
-Для скачивания архивов ниже войдите в аккаунт GitHub с доступом к закрытому репозиторию джема. Распакуйте архив целиком. В эти версии уже включён движок Godot.
+Архивы лежат в закрытых репозиториях «Крохи» и NIS GameJam, поэтому войдите в аккаунт GitHub с доступом к ним. Распакуйте архив целиком. В эти версии уже включён движок Godot.
 
-Приложения для Windows не имеют подписи издателя. У версии для macOS только локальная подпись без нотариального заверения Apple. Если система показывает предупреждение, оставьте защиту включённой. Участники репозитория «Крохи» могут открыть проект в Godot по инструкции выше.
+**Windows.** Exe подписан издателем Godot, поэтому красного окна SmartScreen быть не должно. Если Windows спросит, запускать ли файл, проверьте, что издатель — Prehensile Tales B.V., и нажмите «Запустить». На Windows ARM работает версия x64.
+
+**macOS.** У сборки нет нотариального заверения Apple (оно платное), поэтому при первом запуске macOS сообщит, что не может проверить приложение. Нажмите «Готово», откройте «Системные настройки» → «Конфиденциальность и безопасность» и внизу, у строки про Krokhi, нажмите «Всё равно открыть». Так нужно сделать один раз. Защита Mac при этом остаётся включённой. Можно обойтись и без этого: откройте проект в Godot по инструкции выше.
 
 | Система | Скачать | Что открыть после распаковки |
 | --- | --- | --- |
-| Windows, Intel или AMD | [Windows x64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Windows-x64.zip) | `Krokhi.exe` |
+| Windows, Intel, AMD или ARM | [Windows x64](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Windows-x64.zip) | `Krokhi.exe` (рядом с `Krokhi.pck`) |
 | macOS, Apple Silicon или Intel | [Mac Universal](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-macOS.zip) | Перенесите `Krokhi.app` в «Программы» |
 | Linux, Intel или AMD | [Linux x64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Linux-x64.tar.gz) | `./Krokhi` |
-| Windows на ARM | [Windows ARM64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Windows-ARM64.zip) | `Krokhi.exe` |
 | Linux на ARM | [Linux ARM64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Linux-ARM64.tar.gz) | `./Krokhi` |
 
-[Контрольные суммы SHA‑256](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/SHA256SUMS.txt)
+Контрольные суммы SHA‑256: [Windows](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Windows-x64.zip.sha256) · [macOS и Linux](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/SHA256SUMS.txt)
 
 ## Как устроена игра
 
@@ -62,7 +69,7 @@
 
 Из корня клонированного репозитория запустите `python3 tools/package_project.py`. В `build/project/` появятся архив для импорта в Godot и его контрольная сумма. Скрипт использует отслеживаемые файлы игры и лицензий, пропускает тестовые сцены, служебные файлы и кэш редактора. После упаковки скрипт сравнивает каждый файл архива с оригиналом.
 
-Для сборки пяти архивов на Mac установите шаблоны экспорта Godot 4.8 и запустите `GODOT=/путь/к/Godot bash tools/export_desktop.sh`. Готовые файлы и контрольные суммы будут в `build/release/`.
+Для сборки архивов на Mac установите шаблоны экспорта Godot 4.8, положите официальный `Godot_v4.8-stable_win64.exe` с godotengine.org в `engine/` и запустите `GODOT=/путь/к/Godot bash tools/export_desktop.sh`. Готовые файлы и контрольные суммы будут в `build/release/`. Для Windows скрипт кладёт игру рядом в `Krokhi.pck` и не меняет подписанный exe ни на байт: шаблоны экспорта Godot не подписаны, а вклеенный `.pck` стирает подпись, и тогда SmartScreen блокирует запуск. Подпись проверяет `python3 tools/check_win_signature.py`, до упаковки и после.
 
 ## Управление
 
