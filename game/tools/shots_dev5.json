@@ -1,0 +1,12 @@
+{"frames": 30, "shots": [
+ {"name": "v_g0", "call": "dev_device", "args": ["garland", false], "frames": 20},
+ {"name": "v_g1", "call": "dev_rep", "args": ["dev_solve", []], "frames": 260},
+ {"name": "v_g2", "call": "dev_rep", "args": ["dev_test", []], "frames": 150},
+ {"name": "v_r0", "call": "dev_device", "args": ["rc", false], "frames": 20},
+ {"name": "v_r1", "call": "dev_rep", "args": ["dev_solve", []], "frames": 300},
+ {"name": "v_r2", "call": "dev_rep", "args": ["dev_test", []], "frames": 120},
+ {"name": "v_n0", "call": "dev_device", "args": ["nightlight", false], "frames": 20},
+ {"name": "v_n1", "call": "dev_rep", "args": ["dev_solve", []], "frames": 200},
+ {"name": "v_n2", "call": "dev_rep", "args": ["dev_test", []], "frames": 200},
+ {"name": "v_end", "frames": 5}
+]}

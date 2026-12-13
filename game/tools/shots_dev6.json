@@ -1,0 +1,6 @@
+{"frames": 30, "shots": [
+ {"name": "w_n0", "call": "dev_device", "args": ["nightlight", false], "frames": 20},
+ {"name": "w_n1", "call": "dev_rep", "args": ["dev_solve", []], "frames": 200},
+ {"name": "w_n2", "call": "dev_rep", "args": ["dev_test", []], "frames": 230},
+ {"name": "w_end", "frames": 5}
+]}

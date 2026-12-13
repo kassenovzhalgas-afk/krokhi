@@ -1,0 +1,12 @@
+{"frames": 30, "shots": [
+ {"name": "i_0", "call": "dev_room", "frames": 40},
+ {"name": "i_1_dive", "call": "dev_dive", "args": ["speaker"], "frames": 70},
+ {"name": "i_2_title", "frames": 60},
+ {"name": "i_3_sig", "frames": 150},
+ {"name": "i_4_behind", "frames": 160},
+ {"name": "i_6_near", "hero": [-25, 0.3, 35], "hero_yaw": 180, "frames": 40},
+ {"name": "i_7_take", "press": ["interact"], "frames": 25},
+ {"name": "i_8_in", "frames": 60},
+ {"name": "i_9_btn", "hero": [18, 0.3, 19], "hero_yaw": 180, "frames": 30},
+ {"name": "i_end", "frames": 5}
+]}

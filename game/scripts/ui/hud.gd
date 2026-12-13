@@ -71,7 +71,8 @@ var rig: Node3D
 var level: Node3D
 var episode: Node
 var world: Node                 ## открытый мир (детская)
-var mode := "episode"           ## «episode» — внутри пульта, «room» — детская
+var mode := "episode"           ## «episode» — внутри пульта, «room» — детская, «device» — внутри другого устройства
+var device: Node                ## DeviceRepair, пока кроха внутри устройства
 
 var _queue: Array = []
 var _speaker := ""
@@ -152,10 +153,15 @@ func flash(col: Color, time := 0.4) -> void:
 func set_mode(m: String) -> void:
 	mode = m
 	var room := m == "room"
-	minimap.visible = not room
-	minimap_cap.visible = not room
+	minimap.visible = m == "episode"
+	minimap_cap.visible = m == "episode"
 	room_map.visible = room
-	step_ring.steps = TaskDefs.LIST.size() if room else STEPS.size()
+	if room:
+		step_ring.steps = TaskDefs.LIST.size()
+	elif m == "device" and device:
+		step_ring.steps = maxi(1, (device.steps as Array).size())
+	else:
+		step_ring.steps = STEPS.size()
 	step_ring.done = 0
 	step_ring._shown = 0.0
 	_step = -1
@@ -324,6 +330,15 @@ func current_task() -> String:
 	return _task
 
 
+## Убрать задачу без анимации «ГОТОВО!» (вход в другое устройство).
+func reset_task() -> void:
+	if _task_tween:
+		_task_tween.kill()
+	_task = ""
+	task_label.text = ""
+	quest_panel.modulate.a = 0.0
+
+
 func set_task(text: String) -> void:
 	_task = text
 	if _task_tween:
@@ -410,6 +425,11 @@ func _refresh_hints() -> void:
 	if mode == "room":
 		hints.rows = [[["W", "A", "S", "D"], "идти"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"],
 			[["M"], "карта поломок"], [["ESC"], "пауза"]]
+		hints.queue_redraw()
+		return
+	if mode == "device":
+		hints.rows = [[["W", "A", "S", "D"], "идти"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"],
+			[["H"], "подсказка"], [["ESC"], "пауза"]]
 		hints.queue_redraw()
 		return
 	var rows := [[["W", "A", "S", "D"], "идти"], [["~wheel"], "колёсико — камера ближе"], [["ПРОБЕЛ"], "прыжок"], [["E"], "действие"]]
@@ -735,6 +755,9 @@ func _update_game_ui(delta: float) -> void:
 	if mode == "room":
 		_update_room_ui(delta)
 		return
+	if mode == "device":
+		_update_device_ui(delta)
+		return
 	if episode == null:
 		return
 	var st: String = episode.stage
@@ -762,6 +785,31 @@ func _update_game_ui(delta: float) -> void:
 			var p: Vector3 = t["pos"]
 			var d := Vector2(p.x - hero.global_position.x, p.z - hero.global_position.z).length()
 			quest_dist.text = "до цели  %d мм" % roundi(d) if d > 4.0 else "на месте!"
+
+
+func _update_device_ui(delta: float) -> void:
+	var goal := 0.0
+	if device and device.active and not device.intro and not end_screen.visible:
+		goal = 0.45 if device.busy else 1.0
+	_game_alpha = move_toward(_game_alpha, goal, delta * 2.5)
+	game_ui.modulate.a = _game_alpha
+	if device == null:
+		return
+	var steps: Array = device.steps
+	var step: int = device.step
+	if step != _step:
+		_step = step
+		step_ring.set_done(step)
+		step_label.text = ("Починено!" if step >= steps.size() else "Шаг %d / %d · %s" % [step + 1, steps.size(), steps[step]["name"]]).to_upper()
+	_dist_t -= delta
+	if _dist_t <= 0.0:
+		_dist_t = 0.12
+		var tp: Variant = device.target_pos()
+		if tp == null or hero == null:
+			quest_dist.text = ""
+		else:
+			var d := Vector2(tp.x - hero.global_position.x, tp.z - hero.global_position.z).length()
+			quest_dist.text = "до цели  %d мм" % roundi(d) if d > 7.0 else "на месте!"
 
 
 func _update_room_ui(delta: float) -> void:
@@ -833,6 +881,7 @@ class Gauge extends Control:
 	## Стрелочный прибор 0–60 мА: зоны «мало / норма / сгорит», стрелка на пружине с перелётом,
 	## при перегрузке упирается в край и дрожит.
 	const MAX := 60.0
+	var generic := false        ## без чисел на шкале: «мало / норма / много»
 	var value := 0.0
 	var shown := 0.0
 	var vel := 0.0
@@ -862,10 +911,12 @@ class Gauge extends Control:
 			var ta := _ang(v)
 			var td := Vector2(cos(ta), sin(ta))
 			draw_line(c + td * (r - 19.0), c + td * (r - 30.0), Color(UiKit.CREAM, 0.6), 2.5, true)
+			if generic:
+				continue
 			var s := str(v)
 			var sw := UiKit.text_width(f, s, 15)
 			draw_string(f, c + td * (r - 46.0) + Vector2(-sw * 0.5, 6.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UiKit.CREAM, 0.7))
-		for lab in [[5.0, "мало"], [20.0, "норма"], [55.0, "сгорит"]]:
+		for lab in [[5.0, "мало"], [20.0, "норма"], [55.0, "много" if generic else "сгорит"]]:
 			var la := _ang(lab[0])
 			var ld := Vector2(cos(la), sin(la))
 			var lw := UiKit.text_width(f, lab[1], 14)
@@ -904,20 +955,27 @@ func _build_meter() -> void:
 
 
 ## verdict: -1 мало, 0 норма, 1 слишком много
-func show_current(text: String, verdict: int, formula := "") -> void:
-	var col := UiKit.GREEN if verdict == 0 else (UiKit.RED if verdict > 0 else Color(1.0, 0.8, 0.3))
+## verdict: −2 — ничего / не туда, −1 — мало, 0 — норма, 1 — много (сгорит).
+## caption — свой заголовок прибора (внутри других устройств): шкала без чисел, стрелка по вердикту.
+func show_current(text: String, verdict: int, formula := "", caption := "") -> void:
+	var col := UiKit.GREEN if verdict == 0 else (UiKit.RED if verdict > 0 or verdict == -2 else Color(1.0, 0.8, 0.3))
 	meter_value.text = text
 	meter_value.add_theme_color_override("font_color", col)
 	meter_formula.text = formula
 	meter_formula.visible = formula != ""
-	var num := text.replace(",", ".").replace(" ", "")
-	var digits := ""
-	for ch in num:
-		if ch in "0123456789.":
-			digits += ch
-		elif digits != "":
-			break
-	gauge.value = minf(digits.to_float() if digits != "" else 0.0, 999.0)
+	meter_caption.text = caption if caption != "" else "Ток через светодиод"
+	gauge.generic = caption != ""
+	if gauge.generic:
+		gauge.value = {-2: 0.0, -1: 7.0, 0: 20.0, 1: 66.0}.get(verdict, 0.0)
+	else:
+		var num := text.replace(",", ".").replace(" ", "")
+		var digits := ""
+		for ch in num:
+			if ch in "0123456789.":
+				digits += ch
+			elif digits != "":
+				break
+		gauge.value = minf(digits.to_float() if digits != "" else 0.0, 999.0)
 	gauge.shown = 0.0
 	gauge.vel = 0.0
 	gauge.col = col

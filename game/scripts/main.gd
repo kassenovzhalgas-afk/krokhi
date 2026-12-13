@@ -17,6 +17,9 @@ var world: OpenWorld
 var mode := "menu"              ## menu — главное меню, room — детская, device — внутри устройства
 var device_id := ""
 var _device_t0 := 0.0
+var dev_level: DeviceLevel        ## отсек внутри устройства (кроме пульта)
+var repair: DeviceRepair
+var _zoom_before := -1.0          ## дальность камеры до входа в отсек
 
 
 func _ready() -> void:
@@ -162,10 +165,57 @@ func _enter_device(id: String) -> void:
 		hud.set_mode("episode")
 		episode.begin_dive()
 	else:
-		# внутренности остальных устройств — следующий этап
-		await get_tree().create_timer(0.4).timeout
-		hud.show_toast("Внутри «%s» — скоро!" % TaskDefs.get_task(id).get("title", id), 2.5)
-		_leave_device(id, false, 0, 0.0)
+		_open_device(id)
+
+
+## Отсек устройства: плата, корпус, детали и головоломка (DeviceRepair).
+func _open_device(id: String, intro := true) -> void:
+	_close_device()
+	hud.skip_all()
+	hud.reset_task()
+	dev_level = DeviceLevel.new(id)
+	dev_level.name = "DeviceBay"
+	set_area("device")
+	repair = DeviceRepair.new()
+	repair.name = "Repair"
+	add_child(repair)
+	repair.setup(self, dev_level, id)
+	hud.device = repair
+	hud.set_mode("device")
+	var sp := dev_level.spawn_point()
+	hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
+	hero.velocity = Vector3.ZERO
+	world._snap_camera(sp.origin, sp.origin + Vector3(0, 0, -10))
+	# детали в отсеке крупные — камера дальше и выше, чтобы видеть стол целиком
+	if _zoom_before < 0.0:
+		_zoom_before = rig._zoom_target
+	rig._zoom_target = 12.0
+	rig.distance = 12.0
+	rig.pitch = -0.42
+	rig._apply_rotation()
+	repair.finished.connect(func(fixed: bool, mistakes: int):
+		_leave_device(id, fixed, mistakes, Time.get_ticks_msec() / 1000.0 - _device_t0))
+	if intro:
+		repair.start()
+	else:
+		repair.start_quick()
+
+
+func _close_device() -> void:
+	if _zoom_before > 0.0:
+		rig._zoom_target = _zoom_before
+		_zoom_before = -1.0
+	if repair:
+		repair.active = false
+		repair.queue_free()
+		repair = null
+	if hud:
+		hud.device = null
+	if dev_level:
+		if dev_level.is_inside_tree():
+			remove_child(dev_level)
+		dev_level.queue_free()
+		dev_level = null
 
 
 func _on_episode_finished(fixed: bool, mistakes: int) -> void:
@@ -200,6 +250,7 @@ func _leave_device(id: String, fixed: bool, mistakes: int, secs: float) -> void:
 	await hud.fade_to(1.0, 0.45)
 	episode.active = false
 	set_area("room")
+	_close_device()
 	mode = "room"
 	rig.cutscene_release(0.0)
 	await world.come_back(id)
@@ -212,16 +263,12 @@ func _leave_device(id: String, fixed: bool, mistakes: int, secs: float) -> void:
 ## Неактивный мир убирается из дерева целиком (свет, коллизии, обработка).
 func set_area(a: String) -> void:
 	area = a
-	if a == "room":
-		if level.is_inside_tree():
-			remove_child(level)
-		if not playroom.is_inside_tree():
-			add_child(playroom)
-	else:
-		if playroom.is_inside_tree():
-			remove_child(playroom)
-		if not level.is_inside_tree():
-			add_child(level)
+	var want: Node3D = playroom if a == "room" else (dev_level if a == "device" else level)
+	for n: Node3D in [playroom, level, dev_level]:
+		if n and n != want and n.is_inside_tree():
+			remove_child(n)
+	if want and not want.is_inside_tree():
+		add_child(want)
 	if world_env:
 		_apply_quality(Game.quality)
 
@@ -486,6 +533,31 @@ func dev_beacons(on: bool) -> void:
 
 func dev_dive(id: String) -> void:
 	world.dive(id)
+
+
+## Сразу внутрь устройства (без нырка из детской).
+func dev_device(id: String, intro := true) -> void:
+	if world.stars.is_open:
+		world.stars.close()
+	menu.hide_all()
+	world.stop_menu()
+	world.active = false
+	world.busy = false
+	mode = "device"
+	device_id = id
+	_device_t0 = Time.get_ticks_msec() / 1000.0
+	hud.fade_to(1.0, 0.0)
+	_open_device(id, intro)
+
+
+func dev_speed(k: float) -> void:
+	Engine.time_scale = k
+
+
+## Вызов метода починки: dev_rep("dev_choose", ["copper"]).
+func dev_rep(method: String, args := []) -> void:
+	if repair:
+		repair.callv(method, args)
 
 
 func dev_finish(mistakes := 0) -> void:
