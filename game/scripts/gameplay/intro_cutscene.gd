@@ -10,7 +10,7 @@ signal finished(id: String)
 signal cancelled
 
 const VILLAIN_POS := Vector3(-8.0, 0.0, 8.0)   ## центр ковра, напротив героев
-const VS := 2.4                               ## Глюк огромный — в 2,4 раза больше заготовки
+const VS := 2.4                               ## масштаб голограммы в детской
 ## Кадры монтажа: [id устройства, камера, куда смотрит, где искрит]
 const SHOTS := [
 	["remote", Vector3(-4, 72, 92), Vector3(-10, 80, 137.5), Vector3(-10, 80, 136)],
@@ -174,8 +174,9 @@ func _phase_a() -> void:
 	if await _wait(1.0): return
 	villain.laugh(0.8)
 	# камера ещё пару секунд смотрит на него — палец прямо на нас
-	var closer := vpos - to_v * 27.0 - side * 13.0 + Vector3.UP * 26.0
-	rig.cutscene(closer, look + Vector3.UP * 0.8, 2.2, closer.distance_to(look))
+	# При наезде спускаемся к кисти, чтобы палец оставался над субтитрами.
+	var closer := vpos - to_v * 27.0 - side * 13.0 + Vector3.UP * 23.8
+	rig.cutscene(closer, look, 2.2, closer.distance_to(look))
 	if await _wait(2.3): return
 
 
@@ -366,9 +367,9 @@ func _shockwave() -> void:
 	tor.rings = 64
 	tor.ring_segments = 4
 	ring.mesh = tor
-	ring.material_override = villain._mats[1]
+	ring.material_override = villain.wave_material
 	room.add_child(ring)
-	ring.global_position = vpos + Vector3.UP * 0.3
+	ring.global_position = vpos + Vector3.UP * 0.52
 	ring.scale = Vector3(3, 1.5, 3)
 	var tw := create_tween()
 	tw.tween_property(ring, "scale", Vector3(150, 6, 150), 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -469,8 +470,7 @@ func _skip_now() -> void:
 	if phase == "a":
 		await get_tree().process_frame
 		if villain:
-			villain.power = 1.0
-			villain.eyes_open = 1.0
+			villain.show_now()
 	elif phase == "b":
 		if villain:
 			villain.vanish(0.4)
