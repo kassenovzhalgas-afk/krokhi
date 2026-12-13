@@ -24,7 +24,7 @@
 
 ## Готовые приложения
 
-Архивы лежат в закрытых репозиториях «Крохи» и NIS GameJam, поэтому войдите в аккаунт GitHub с доступом к ним. Распакуйте архив целиком. В эти версии уже включён движок Godot.
+Архивы лежат в закрытом репозитории «Крохи», поэтому войдите в аккаунт GitHub с доступом к нему. Распакуйте архив целиком. В эти версии уже включён движок Godot.
 
 **Windows.** Exe подписан издателем Godot, поэтому красного окна SmartScreen быть не должно. Если Windows спросит, запускать ли файл, проверьте, что издатель — Prehensile Tales B.V., и нажмите «Запустить». На Windows ARM работает версия x64.
 
@@ -33,11 +33,11 @@
 | Система | Скачать | Что открыть после распаковки |
 | --- | --- | --- |
 | Windows, Intel, AMD или ARM | [Windows x64](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Windows-x64.zip) | `Krokhi.exe` (рядом с `Krokhi.pck`) |
-| macOS, Apple Silicon или Intel | [Mac Universal](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-macOS.zip) | Перенесите `Krokhi.app` в «Программы» |
-| Linux, Intel или AMD | [Linux x64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Linux-x64.tar.gz) | `./Krokhi` |
-| Linux на ARM | [Linux ARM64](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/Krokhi-Linux-ARM64.tar.gz) | `./Krokhi` |
+| macOS, Apple Silicon или Intel | [Mac Universal](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-macOS.zip) | Перенесите `Krokhi.app` в «Программы» |
+| Linux, Intel или AMD | [Linux x64](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Linux-x64.tar.gz) | `./Krokhi` |
+| Linux на ARM | [Linux ARM64](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Linux-ARM64.tar.gz) | `./Krokhi` |
 
-Контрольные суммы SHA‑256: [Windows](https://github.com/yussfv1/krokhi/releases/latest/download/Krokhi-Windows-x64.zip.sha256) · [macOS и Linux](https://github.com/kassenovzhalgas-afk/nis-gamejam-2026/releases/latest/download/SHA256SUMS.txt)
+[Контрольные суммы SHA‑256 всех архивов](https://github.com/yussfv1/krokhi/releases/latest/download/SHA256SUMS.txt)
 
 ## Как устроена игра
 
