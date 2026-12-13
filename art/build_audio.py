@@ -683,6 +683,94 @@ def chime_up():
     return reverb(x, wet=0.3, decay=1.2)
 
 
+def train_chug():
+    # «чух-чух»: четыре выдоха пара на петлю, второй и четвёртый тише, под ними стук колёс
+    d = 1.6
+    x = silence(d)
+    for i in range(4):
+        n = filt(noise(0.22), lo=300, hi=2600) * expdec(T(0.22), 0.06) * (1.0 if i % 2 == 0 else 0.6)
+        place(x, n, i * 0.4)
+    for i in range(8):
+        t = T(0.05)
+        tick = np.sin(2 * np.pi * 900 * t) * expdec(t, 0.008) * 0.25 + filt(noise(0.05), lo=1500, hi=5000) * expdec(t, 0.006) * 0.2
+        place(x, tick, 0.1 + i * 0.2)
+    return x
+
+
+def zip_whirr():
+    # ролик по тросу: жужжание с биением и свист ветра
+    d = 1.5
+    t = T(d)
+    f = 520 + 12 * np.sin(2 * np.pi * 2 * t)
+    ph = np.cumsum(f) / SR
+    y = np.sin(2 * np.pi * ph) * 0.25 + np.sin(4 * np.pi * ph) * 0.12
+    y *= 0.75 + 0.25 * np.sin(2 * np.pi * 14 * t)
+    y += filt(noise(d), lo=600, hi=3200) * 0.35
+    return y
+
+
+def drum_boing():
+    # удар по барабану + пружинистый «бойнг» вверх
+    t = T(0.9)
+    f = 70 + 50 * np.exp(-t / 0.05)
+    kick = np.sin(2 * np.pi * np.cumsum(f) / SR) * expdec(t, 0.22)
+    f2 = 180 * np.exp(t * 1.6)
+    boing = np.sin(2 * np.pi * np.cumsum(f2) / SR + 2.0 * np.sin(2 * np.pi * 7 * t)) * expdec(t, 0.35) * 0.35
+    return fade(kick + boing + filt(noise(0.9), lo=200, hi=1500) * expdec(t, 0.03) * 0.4, 0.001, 0.05)
+
+
+def wood_tap():
+    t = T(0.12)
+    y = (np.sin(2 * np.pi * 1180 * t) * 0.6 + np.sin(2 * np.pi * 2650 * t) * 0.25) * expdec(t, 0.018)
+    y += filt(noise(0.12), lo=1200, hi=6000) * expdec(t, 0.004) * 0.6
+    return fade(y, 0.0005, 0.01)
+
+
+def car_horn():
+    x = silence(0.55)
+    for i in range(2):
+        t = T(0.17)
+        y = (np.sign(np.sin(2 * np.pi * 523 * t)) + np.sign(np.sin(2 * np.pi * 659 * t))) * 0.2
+        place(x, fade(filt(y, lo=200, hi=3500), 0.004, 0.03), i * 0.24)
+    return x
+
+
+def ball_kick():
+    t = T(0.35)
+    f = 220 * np.exp(-t * 6.0) + 60
+    y = np.sin(2 * np.pi * np.cumsum(f) / SR) * expdec(t, 0.09)
+    y += filt(noise(0.35), lo=150, hi=900) * expdec(t, 0.025) * 0.6
+    return fade(y, 0.001, 0.04)
+
+
+def hydraulic():
+    d = 2.0
+    t = T(d)
+    f = 95 + 4 * np.sin(2 * np.pi * 1.5 * t)
+    ph = np.cumsum(f) / SR
+    y = (2 * (ph % 1.0) - 1) * 0.35 + np.sin(2 * np.pi * ph * 3) * 0.2
+    y = filt(y, lo=60, hi=1400) + filt(noise(d), lo=2500, hi=7000) * 0.1 * (0.6 + 0.4 * np.sin(2 * np.pi * 3 * t))
+    return y
+
+
+def pc_boot():
+    x = silence(1.8)
+    for i, n in enumerate([67, 72, 76, 79]):
+        place(x, mbox(midi(n), 1.2, 0.7), i * 0.11)
+    for n in [60, 64, 67, 72]:
+        place(x, pluck(midi(n), 1.3, 0.35), 0.45)
+    return reverb(x, wet=0.35, decay=1.6)
+
+
+def car_engine():
+    # игрушечный электромоторчик — высоту меняет скорость машинки
+    d = 1.0
+    t = T(d)
+    ph = np.cumsum(np.full_like(t, 210.0)) / SR
+    y = (2 * (ph % 1.0) - 1) * 0.4 + np.sign(np.sin(2 * np.pi * ph * 2)) * 0.15
+    return filt(y, lo=90, hi=3000) + filt(noise(d), lo=2500, hi=7000) * 0.06
+
+
 # ---------------------------------------------------------------- сборка
 
 print("Звуки «Крох» ->", OUT)
@@ -726,6 +814,15 @@ write("key_click", key_click(), peak=0.55)
 write("train_whistle", train_whistle(), peak=0.6)
 write("toy_motor", toy_motor(), loop=True, peak=0.5)
 write("chime_up", chime_up(), peak=0.7)
+write("train_chug", train_chug(), loop=True, peak=0.55)
+write("zip_whirr", zip_whirr(), loop=True, peak=0.5)
+write("drum_boing", drum_boing(), peak=0.85)
+write("wood_tap", wood_tap(), peak=0.7)
+write("car_horn", car_horn(), peak=0.6)
+write("ball_kick", ball_kick(), peak=0.8)
+write("hydraulic", hydraulic(), loop=True, peak=0.5)
+write("pc_boot", pc_boot(), peak=0.7)
+write("car_engine", car_engine(), loop=True, peak=0.45)
 for i, n in enumerate([72, 74, 76, 77, 79, 81, 83, 84]):
     write("xylo_%d" % i, reverb(marimba(midi(n + 12), 1.2, 1.0), wet=0.25, decay=1.2), peak=0.7)
 print("готово")

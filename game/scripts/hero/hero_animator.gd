@@ -35,6 +35,8 @@ var carry_anchor: Node3D
 
 ## Внешние флаги (их ставит геймплей).
 var soldering := false
+var _ride_k := 0.0
+var _ride_kind := ""
 ## Точка, на которую смотрит Кроха (Vector3 в мире) или null.
 var look_point: Variant = null
 
@@ -201,13 +203,17 @@ func _on_landed(impact: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_t += delta
-	var spd := hero.horizontal_speed()
-	var on_floor := hero.is_on_floor()
+	var seated := hero.riding or hero.driving
+	var spd := 0.0 if seated else hero.horizontal_speed()
+	var on_floor := hero.is_on_floor() or seated
 	var k_fast := 1.0 - exp(-12.0 * delta)
 	var k_mid := 1.0 - exp(-7.0 * delta)
 	var run_goal := clampf(spd / hero.run_speed, 0.0, 1.0) if on_floor else _run * 0.85
 	_run = lerpf(_run, run_goal, k_fast)
-	_air = lerpf(_air, 0.0 if on_floor else 1.0, k_fast)
+	_air = lerpf(_air, 1.0 if hero.ride_pose == "fly" else (0.0 if on_floor else 1.0), k_fast)
+	if hero.ride_pose != "":
+		_ride_kind = hero.ride_pose
+	_ride_k = move_toward(_ride_k, 1.0 if hero.ride_pose != "" else 0.0, delta * 5.0)
 	_fall = lerpf(_fall, 1.0 if (not on_floor and hero.velocity.y < -2.0) else 0.0, k_mid)
 	_carry = lerpf(_carry, 1.0 if hero.carried else 0.0, k_mid)
 	_solder = lerpf(_solder, 1.0 if soldering else 0.0, k_mid)
@@ -224,6 +230,7 @@ func _physics_process(delta: float) -> void:
 	_update_look(delta)
 	if _rig.model:
 		_rig.motion(delta, hero, _phase, _run, _air, _carry, _solder, _squash, _turn, _look)
+		_rig.ride(_ride_kind, _ride_k * _ride_k * (3.0 - 2.0 * _ride_k), _t)
 	_update_face(delta)
 	_update_iron(delta)
 	if not _rig.model:

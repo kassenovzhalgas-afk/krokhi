@@ -1,0 +1,17 @@
+{"frames": 30, "shots": [
+ {"name": "a_0", "call": "dev_room", "frames": 40},
+ {"name": "a_exc1", "call": "dev_ride", "args": ["exc_up"], "frames": 45},
+ {"name": "a_exc2", "frames": 100},
+ {"name": "a_exc3", "frames": 110},
+ {"name": "a_exc4", "frames": 120},
+ {"name": "a_exc5", "frames": 50},
+ {"name": "a_btn", "call": "dev_ride", "args": ["btn"], "frames": 40},
+ {"name": "a_pc1", "cam": [128, 100, -88], "look": [166, 104, -88], "frames": 150},
+ {"name": "a_pc2", "call": "dev_ride", "args": ["type", "ПРИВЕТ КРОХИ! Я ПЕЧАТАЮ НОГАМИ"], "cam": [128, 100, -88], "look": [166, 104, -88], "frames": 20},
+ {"name": "a_pc3", "call": "dev_ride", "args": ["type", " ГЛЮК"], "cam": [128, 100, -88], "look": [166, 104, -88], "frames": 8},
+ {"name": "a_dn1", "call": "dev_ride", "args": ["exc_down"], "frames": 90},
+ {"name": "a_dn2", "frames": 140},
+ {"name": "a_dn3", "frames": 140},
+ {"name": "a_dn4", "frames": 140},
+ {"name": "a_end", "frames": 5}
+]}

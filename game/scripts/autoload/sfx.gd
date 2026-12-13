@@ -10,6 +10,8 @@ const NAMES := [
 	"tp_charge", "tp_out", "tp_in", "lid_open", "dive", "star", "glitch", "glitch_short", "villain_drone",
 	"villain_laugh", "zap", "unlock", "beep", "key_click", "train_whistle", "toy_motor", "chime_up",
 	"xylo_0", "xylo_1", "xylo_2", "xylo_3", "xylo_4", "xylo_5", "xylo_6", "xylo_7",
+	"train_chug", "zip_whirr", "drum_boing", "wood_tap", "car_horn", "ball_kick", "hydraulic", "pc_boot",
+	"car_engine",
 ]
 
 var streams := {}
@@ -30,7 +32,7 @@ func _ready() -> void:
 		var s: AudioStream = load(DIR + n + ".wav")
 		if s:
 			streams[n] = s
-	for n in ["music_lullaby", "cartoon", "ambience_room"]:
+	for n in ["music_lullaby", "cartoon", "ambience_room", "train_chug", "zip_whirr", "hydraulic", "car_engine", "toy_motor"]:
 		_loop(streams.get(n))
 	for i in 14:
 		_pool.append(_player("SFX"))
@@ -88,6 +90,14 @@ func play(n: String, vol_db := 0.0, pitch_var := 0.0, pitch := 1.0) -> AudioStre
 	p.volume_db = vol_db
 	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_var, pitch_var))
 	p.play()
+	return p
+
+
+## Свой плеер для долгого звука (мотор, поезд, канатка): громкость и высоту меняет аттракцион.
+func loop_player(n: String, vol_db := -60.0) -> AudioStreamPlayer:
+	var p := _player("SFX")
+	p.stream = streams.get(n)
+	p.volume_db = vol_db
 	return p
 
 

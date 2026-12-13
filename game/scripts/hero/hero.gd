@@ -33,6 +33,15 @@ var carry_anchor_height := 3.05
 var move_input := Vector2.ZERO
 var facing_yaw := 0.0
 
+## Аттракцион везёт героя (поезд, ковш, канатка, батут): физика и ввод выключены,
+## положение ставит аттракцион.
+var riding := false
+## Поза на аттракционе: "" / "sit" / "drive" / "hang" / "fly" / "cheer".
+var ride_pose := ""
+## За рулём машинки: горизонтальную скорость задаёт машинка, гравитация и столкновения остаются.
+var driving := false
+var drive_velocity := Vector3.ZERO
+
 var _coyote := 0.0
 var _buffer := 0.0
 var _was_on_floor := true
@@ -46,6 +55,14 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if riding:
+		velocity = Vector3.ZERO
+		_was_on_floor = true
+		_buffer = 0.0
+		return
+	if driving:
+		_drive(delta)
+		return
 	var on_floor := is_on_floor()
 	_coyote = coyote_time if on_floor else _coyote - delta
 	_buffer -= delta
@@ -100,6 +117,19 @@ func _physics_process(delta: float) -> void:
 		var target_yaw := atan2(dir.x, dir.z)
 		facing_yaw = lerp_angle(facing_yaw, target_yaw, 1.0 - exp(-turn_speed * delta))
 		visual.rotation.y = facing_yaw
+
+
+func _drive(delta: float) -> void:
+	velocity.x = drive_velocity.x
+	velocity.z = drive_velocity.z
+	if not is_on_floor():
+		velocity.y = maxf(velocity.y - gravity_down * delta, -60.0)
+	var vy_before := velocity.y
+	move_and_slide()
+	var now_floor := is_on_floor()
+	if now_floor and not _was_on_floor:
+		landed.emit(-vy_before)
+	_was_on_floor = now_floor
 
 
 func horizontal_speed() -> float:

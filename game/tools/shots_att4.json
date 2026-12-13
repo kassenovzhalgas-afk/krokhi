@@ -1,0 +1,14 @@
+{"frames": 30, "shots": [
+ {"name": "q_0", "call": "dev_room", "frames": 40},
+ {"name": "q_s1", "call": "dev_ride", "args": ["slide"], "frames": 45},
+ {"name": "q_s2", "frames": 40},
+ {"name": "q_s3", "frames": 40},
+ {"name": "q_s4", "frames": 90},
+ {"name": "q_d1", "call": "dev_ride", "args": ["drum", "shelf"], "frames": 45},
+ {"name": "q_d2", "frames": 90},
+ {"name": "q_k0", "hero": [122.5, 75.4, -88], "hero_yaw": 90, "call": "dev_ride", "args": ["btn"], "frames": 200},
+ {"name": "q_k1", "call": "dev_ride", "args": ["pc_sit"], "frames": 60},
+ {"name": "q_k2", "call": "dev_ride", "args": ["keys", "мама мыла раму"], "frames": 30},
+ {"name": "q_k3", "call": "dev_ride", "args": ["pc_stand"], "frames": 60},
+ {"name": "q_end", "frames": 5}
+]}

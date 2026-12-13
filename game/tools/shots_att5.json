@@ -1,0 +1,9 @@
+{"frames": 30, "shots": [
+ {"name": "p_0", "call": "dev_room", "frames": 40},
+ {"name": "p_k0", "hero": [122.5, 75.4, -88], "hero_yaw": 90, "call": "dev_ride", "args": ["btn"], "frames": 200},
+ {"name": "p_k1", "call": "dev_ride", "args": ["pc_sit"], "frames": 60},
+ {"name": "p_k2", "call": "dev_ride", "args": ["keys", "привет! это кроха"], "frames": 30},
+ {"name": "p_s1", "call": "dev_ride", "args": ["pc_stand"], "frames": 60},
+ {"name": "p_s2", "call": "dev_ride", "args": ["slide"], "frames": 70},
+ {"name": "p_end", "frames": 5}
+]}

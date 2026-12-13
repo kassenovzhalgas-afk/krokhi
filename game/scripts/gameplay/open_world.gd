@@ -38,6 +38,7 @@ var room: Playroom
 var markers: WorldMarkers
 var map: WorldMap
 var stars: StarsPanel
+var attractions: Attractions
 
 var active := false
 var busy := false
@@ -73,6 +74,10 @@ func setup(m: Node) -> void:
 	hud.world = self
 	hud.room_map.world = self
 	hud.room_map.texture = map.vp.get_texture()
+	attractions = Attractions.new()
+	attractions.name = "Attractions"
+	room.add_child(attractions)
+	attractions.setup(self)
 	_tag_hero()
 	Game.hero_changed.connect(func(): _tag_hero.call_deferred())
 	for id in TaskDefs.ids():
@@ -220,6 +225,8 @@ func _update_task(force := false) -> void:
 func _physics_process(delta: float) -> void:
 	_locked_cd -= delta
 	if not active:
+		return
+	if attractions.ride != "":
 		return
 	if busy or map.is_open or stars.is_open or main.menu.is_open() or rig.is_cutscene():
 		hud.hide_prompt()

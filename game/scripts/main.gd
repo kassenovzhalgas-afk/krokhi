@@ -314,6 +314,10 @@ func dev_camera(cam_pos: Vector3, look_pos: Vector3, focus: float) -> void:
 	rig.dev_pose(cam_pos, look_pos, focus)
 
 
+func dev_ride(kind: String, arg := "") -> void:
+	world.attractions.dev_ride(kind, arg)
+
+
 func dev_camera_release() -> void:
 	rig.dev_release()
 

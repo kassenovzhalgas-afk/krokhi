@@ -254,6 +254,57 @@ func motion(delta: float, hero: Hero, phase: float, run: float, air: float, carr
 	_place_tools()
 
 
+## Позы аттракционов поверх клипов. «sit» — сидит (поезд), «drive» — сидит и держит руль,
+## «hang» — висит на руках (канатка), «cheer» — руки вверх (ковш экскаватора).
+## k — вес позы (плавный вход и выход), t — время для покачивания.
+func ride(kind: String, k: float, t: float) -> void:
+	if k <= 0.001 or kind == "" or kind == "fly":
+		return
+	for side in [".L", ".R"]:
+		var s := 1.0 if side == ".L" else -1.0
+		match kind:
+			"sit", "drive":
+				_aim(_bone("Thigh" + side), Vector3(0.2 * s, -0.08, 1.0), k)
+				_aim(_bone("Shin" + side), Vector3(0.05 * s, -1.0, 0.3), k)
+				if kind == "drive":
+					_aim(_bone("UpperArm" + side), Vector3(0.32 * s, -0.5, 1.0), k)
+					_aim(_bone("Forearm" + side), Vector3(-0.2 * s, 0.05, 1.0), k)
+				else:
+					_aim(_bone("UpperArm" + side), Vector3(0.55 * s, -1.0, 0.25), k)
+					_aim(_bone("Forearm" + side), Vector3(0.1 * s, -0.4, 1.0), k)
+			"hang":
+				var sw := sin(t * 3.4 + s) * 0.22
+				_aim(_bone("UpperArm" + side), Vector3(0.24 * s, 1.0, 0.06), k)
+				_aim(_bone("Forearm" + side), Vector3(0.06 * s, 1.0, 0.0), k)
+				_aim(_bone("Thigh" + side), Vector3(0.12 * s, -1.0, 0.3 + sw), k)
+				_aim(_bone("Shin" + side), Vector3(0.0, -1.0, -0.25 + sw * 0.5), k)
+			"cheer":
+				var wv := sin(t * 9.0 + s * 1.3) * 0.25
+				_aim(_bone("UpperArm" + side), Vector3(0.7 * s, 1.0, 0.1), k)
+				_aim(_bone("Forearm" + side), Vector3((0.3 + wv) * s, 1.0, 0.15), k)
+
+
+## Повернуть кость так, чтобы она смотрела на свою дочернюю кость в направлении dir
+## (пространство скелета: +Y вверх, +Z вперёд, +X — левая сторона).
+func _aim(i: int, dir: Vector3, k: float) -> void:
+	if i < 0:
+		return
+	var kids := skeleton.get_bone_children(i)
+	if kids.is_empty():
+		return
+	var g := skeleton.get_bone_global_pose(i)
+	var c := skeleton.get_bone_global_pose(kids[0]).origin
+	var cur := c - g.origin
+	if cur.length_squared() < 1e-8:
+		return
+	var q := Quaternion(cur.normalized(), dir.normalized())
+	q = Quaternion.IDENTITY.slerp(q, clampf(k, 0.0, 1.0))
+	var p := skeleton.get_bone_parent(i)
+	var pb := skeleton.get_bone_global_pose(p).basis.orthonormalized() if p >= 0 else Basis.IDENTITY
+	var nb := pb.inverse() * (Basis(q) * g.basis.orthonormalized())
+	skeleton.set_bone_pose_rotation(i, nb.get_rotation_quaternion())
+
+
 func express(delta: float, kind: String, openness: float) -> void:
 	var goal: String = EMOTIONS.get(kind, "")
 	var k := 1.0 - exp(-15.0 * delta)
