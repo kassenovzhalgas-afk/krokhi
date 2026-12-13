@@ -37,3 +37,6 @@ __pycache__/
 
 # Сборка героев из art/krokhi (Blender)
 /art/krokhi/build/
+
+# Сборка Глюка (Blender)
+/art/glitch/build/

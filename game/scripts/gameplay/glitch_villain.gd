@@ -1,375 +1,380 @@
 class_name GlitchVillain
 extends Node3D
-## Глюк — злодей-голограмма (заглушка до настоящей модели): угловатое тело-«ошибка» из бирюзового света,
-## злые пиксельные глаза, рваная улыбка, вместо ног осыпается пикселями. Вокруг летают обломки и «ERROR/404/NULL».
-## Анимации: appear / point_at / raise_arms / laugh / burst / vanish. Лицо смотрит вдоль локальной +Z.
+## Глюк в детской. Позы и вторичное движение записаны в GLB. Здесь связываем
+## их с репликами, направляем палец в мировую точку и управляем проекцией.
 
-const SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, world_vertex_coords;
-uniform vec4 base_col : source_color = vec4(0.12, 0.95, 0.85, 1.0);
-uniform vec4 rim_a : source_color = vec4(1.0, 0.22, 0.72, 1.0);
-uniform vec4 rim_b : source_color = vec4(0.35, 0.62, 1.0, 1.0);
-uniform float power = 1.0;
-uniform float glitch = 0.0;
-uniform float dissolve = 0.0;
-uniform float core = 0.0;
-varying vec3 wp;
-float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-float h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-void vertex() {
-	// горизонтальные срывы: полосы тела дёргаются вбок, как испорченный сигнал
-	float band = floor(VERTEX.y * 1.25);
-	float tick = floor(TIME * 14.0);
-	float on = step(0.982 - glitch * 0.5, h1(band + tick * 7.13));
-	float shift = (h1(band * 3.7 + tick) - 0.5) * (0.6 + glitch * 2.6) * on;
-	VERTEX += INV_VIEW_MATRIX[0].xyz * shift;
-	wp = VERTEX;
-}
-void fragment() {
-	float fres = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
-	float scan = 0.7 + 0.3 * sin(wp.y * 22.0 - TIME * 10.0);
-	float bands = smoothstep(0.0, 0.1, fract(wp.y * 0.85 - TIME * 0.55)) * 0.4 + 0.6;
-	vec3 rim = mix(rim_a.rgb, rim_b.rgb, clamp(NORMAL.x * 0.5 + 0.5, 0.0, 1.0));
-	vec3 c = base_col.rgb * (0.14 + 0.24 * scan * bands) + rim * fres * 1.7;
-	c = mix(c, vec3(1.0, 0.96, 1.0) * 2.4, core);
-	if (h3(floor(wp * 2.1)) < dissolve) discard;
-	float flick = 0.86 + 0.14 * h1(floor(TIME * 30.0));
-	ALBEDO = c * power * flick * (1.0 + glitch * 0.8);
-}
-"""
+signal vanished
 
-const WORDS := ["ERROR", "404", "NULL", "0xDEAD", "SYS_FAIL", "!!!", "ERR", "▓▒░"]
+const MODEL := preload("res://assets/models/krokhi/Glitch.glb")
+const HOLOGRAM := preload("res://shaders/glitch_hologram.gdshader")
+const RING := preload("res://shaders/ring_glow.gdshader")
+const SURFACES := ["Mantle", "Casing", "CRT", "Flux", "Iris"]
+const EXPRESSIONS := ["Blink", "Rage", "Skeptic", "Shock", "LookL", "LookR", "Laughing"]
+const REST_EYE := Vector3(0, 345, 63) * 0.00625
+const REST_CHEST := Vector3(0, 264, 22) * 0.00625
+const PIXELS := 40
 
-var body: Node3D
-var head: Node3D
-var arm_l: Node3D
-var arm_r: Node3D
-var elbow_l: Node3D
-var elbow_r: Node3D
-var finger: Node3D
-var eyes: Array[Node3D] = []
-var mouth: Array[Node3D] = []
-var _mouth_rest: Array[Vector3] = []
-var light: OmniLight3D
-var floor_ring: MeshInstance3D
-var tail: GPUParticles3D
-
+var model: Node3D
+var skeleton: Skeleton3D
+var player: AnimationPlayer
+var face: MeshInstance3D
+var wave_material: StandardMaterial3D
 var power := 0.0
 var glitch := 0.0
 var dissolve := 0.0
 var eyes_open := 0.0
-var mouth_open := 0.0
-var _laugh := 0.0
+
+var _head: int
+var _chest: int
+var _arm: int
+var _index: int
+var _tip: int
+var _morphs := {}
+var _layers: Array[ShaderMaterial] = []
+var _ring: ShaderMaterial
+var _light: OmniLight3D
+var _pixels: MultiMesh
+var _motion: StringName
+var _elapsed := 0.0
+var _duration := 0.0
 var _t := 0.0
-var _burst_in := 1.2
-var _mats: Array[ShaderMaterial] = []
-var _bits: Array = []
-var _words: Array = []
-var _rest_l := Quaternion.IDENTITY
-var _rest_r := Quaternion.IDENTITY
-var _bob := 0.0
+var _awake := -1.0
+var _open_time := 0.3
+var _chuckle := 0.0
+var _target: Vector3
+var _pitch := 0.0
+var _watch_heroes := false
+var _start_loss := 0.0
+var _start_power := 0.0
+var _arm_pose: Quaternion
+var _head_pose: Quaternion
 
 
 func _ready() -> void:
-	var sh := Shader.new()
-	sh.code = SHADER
-	var m_body := _mat(sh, 0.0)
-	var m_core := _mat(sh, 1.0)
-	var m_soft := _mat(sh, 0.0)
-	m_soft.set_shader_parameter("base_col", Color(0.55, 0.25, 1.0))
-	body = Node3D.new()
-	body.name = "Body"
-	add_child(body)
-	body.position.y = 1.2
-	# тело — перевёрнутый острый конус-«капля», грани как у битого полигона
-	_part(body, _cyl(2.5, 0.25, 6.6, 7), m_body, Vector3(0, 6.2, 0))
-	_part(body, _cyl(1.6, 0.9, 1.2, 7), m_soft, Vector3(0, 9.0, 0))                # воротник
-	_part(body, _box(Vector3(6.4, 0.9, 2.3)), m_body, Vector3(0, 9.55, 0), Vector3(0, 0, 0.04))  # плечи
-	# сердце-ошибка в груди: крутящийся кубик
-	var heart := _part(body, _box(Vector3(1.0, 1.0, 1.0)), m_core, Vector3(0, 7.6, 1.45), Vector3(0.6, 0.7, 0.2))
-	heart.name = "Heart"
-	# голова: «экран» со злыми глазами и рваной улыбкой
-	head = Node3D.new()
-	head.name = "Head"
-	body.add_child(head)
-	head.position = Vector3(0, 12.0, 0)
-	_part(head, _box(Vector3(3.6, 3.0, 2.8)), m_body, Vector3.ZERO)
-	_part(head, _box(Vector3(3.9, 0.35, 3.1)), m_soft, Vector3(0, 1.62, 0))
-	for s in [-1.0, 1.0]:
-		var horn := _part(head, _cyl(0.0, 0.5, 2.4, 4), m_body, Vector3(s * 1.45, 2.55, -0.2), Vector3(0, 0, -s * 0.42))
-		horn.name = "Horn"
-		var eye := _part(head, _box(Vector3(0.95, 0.42, 0.14)), m_core, Vector3(s * 0.78, 0.35, 1.45), Vector3(0, 0, s * 0.24))
-		eyes.append(eye)
-	# улыбка-зигзаг из семи пикселей
-	for i in 7:
-		var x := -1.15 + i * (2.3 / 6.0)
-		var y := -0.62 + (0.13 if i % 2 == 0 else -0.13) - absf(x) * -0.18
-		var tooth := _part(head, _box(Vector3(0.42, 0.16, 0.12)), m_core, Vector3(x, y, 1.45), Vector3(0, 0, 0.62 if i % 2 == 0 else -0.62))
-		mouth.append(tooth)
-		_mouth_rest.append(tooth.position)
-	# руки на плечевых шарнирах; правая умеет показывать пальцем
-	arm_l = _arm(m_body, m_soft, m_core, 1.0)
-	arm_r = _arm(m_body, m_soft, m_core, -1.0)
-	_rest_l = arm_l.quaternion
-	_rest_r = arm_r.quaternion
-	elbow_l = arm_l.get_node("Elbow")
-	elbow_r = arm_r.get_node("Elbow")
-	finger = elbow_r.get_node("Wrist/Finger")
-	finger.scale = Vector3(1, 0.05, 1)
-	# пиксели, осыпающиеся вместо ног
-	tail = GPUParticles3D.new()
-	tail.amount = 70
-	tail.lifetime = 1.8
-	tail.local_coords = false
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(1.1, 0.6, 1.1)
-	pm.direction = Vector3(0, -1, 0)
-	pm.spread = 35.0
-	pm.initial_velocity_min = 0.6
-	pm.initial_velocity_max = 2.2
-	pm.gravity = Vector3(0, -2.2, 0)
-	pm.scale_min = 0.25
-	pm.scale_max = 0.7
-	pm.angle_min = 0.0
-	pm.angle_max = 90.0
-	tail.process_material = pm
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.5, 0.5, 0.5)
-	bm.material = m_core.duplicate()
-	(bm.material as ShaderMaterial).set_shader_parameter("core", 0.25)
-	_mats.append(bm.material)
-	tail.draw_pass_1 = bm
-	body.add_child(tail)
-	tail.position = Vector3(0, 3.2, 0)
-	# обломки, кружащие вокруг
-	for i in 18:
-		var b := _part(self, _box(Vector3.ONE * randf_range(0.25, 0.7)), m_body if i % 3 else m_core, Vector3.ZERO)
-		_bits.append({"n": b, "r": randf_range(4.0, 7.5), "h": randf_range(2.0, 13.5), "a": randf() * TAU,
-			"s": randf_range(0.4, 1.1) * (1.0 if randf() < 0.5 else -1.0), "spin": Vector3(randf(), randf(), randf()) * 3.0})
-	# слова-ошибки
-	for i in 6:
-		var l := Label3D.new()
-		l.text = WORDS[i % WORDS.size()]
-		l.font = UiKit.mono()
-		l.font_size = 72
-		l.pixel_size = 0.018
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.modulate = Color(1.0, 0.3, 0.75) if i % 2 == 0 else Color(0.4, 1.0, 0.92)
-		l.outline_size = 0
-		l.shaded = false
-		l.no_depth_test = false
-		add_child(l)
-		_words.append({"n": l, "r": randf_range(6.5, 9.0), "h": randf_range(3.0, 14.0), "a": TAU * i / 6.0, "s": randf_range(0.15, 0.35)})
-	# свет от голограммы и кольцо-проекция на полу
-	light = OmniLight3D.new()
-	light.light_color = Color(0.3, 1.0, 0.9)
-	light.omni_range = 38.0
-	light.omni_attenuation = 1.2
-	light.light_energy = 0.0
-	light.shadow_enabled = false
-	add_child(light)
-	light.position = Vector3(0, 8.0, 3.0)
-	floor_ring = MeshInstance3D.new()
-	var tor := TorusMesh.new()
-	tor.inner_radius = 3.4
-	tor.outer_radius = 3.9
-	tor.rings = 40
-	tor.ring_segments = 6
-	floor_ring.mesh = tor
-	floor_ring.material_override = m_soft
-	add_child(floor_ring)
-	floor_ring.position = Vector3(0, 0.15, 0)
-	floor_ring.scale = Vector3(1, 0.2, 1)
-	_apply()
+	model = MODEL.instantiate()
+	add_child(model)
+	model.scale = Vector3.ONE * 5.9
+	model.position.y = 0.54
+	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	player = model.find_children("*", "AnimationPlayer", true, false)[0]
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for clip in [&"Idle", &"Laugh", &"Surge"]:
+		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	_head = _bone("Head")
+	_chest = _bone("Chest")
+	_arm = _bone("UpperArm.R")
+	_index = _bone("Index.01.R")
+	_tip = _bone("Index.02.R")
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		mi.extra_cull_margin = 1.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			var mat := ShaderMaterial.new()
+			mat.shader = HOLOGRAM
+			mat.set_shader_parameter("layer", SURFACES.find(base.resource_name))
+			mat.set_shader_parameter("palette", base.albedo_texture)
+			mi.set_surface_override_material(i, mat)
+			_layers.append(mat)
+		if mi.find_blend_shape_by_name("Blink") >= 0:
+			face = mi
+	for key: String in EXPRESSIONS:
+		_morphs[key] = face.find_blend_shape_by_name(key)
+	_projector()
+	_play(&"Idle", 0.0, 0.0)
+	player.advance(0.0)
+	_arm_pose = skeleton.get_bone_pose_rotation(_arm)
+	_head_pose = skeleton.get_bone_pose_rotation(_head)
+	_expression(1.0)
+	_transmit()
 
 
-func _mat(sh: Shader, core: float) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	m.set_shader_parameter("core", core)
-	_mats.append(m)
-	return m
+func _bone(key: String) -> int:
+	var i := skeleton.find_bone(key)
+	return i if i >= 0 else skeleton.find_bone(key.replace(".", "_"))
 
 
-func _cyl(top: float, bottom: float, h: float, seg: int) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = top
-	c.bottom_radius = bottom
-	c.height = h
-	c.radial_segments = seg
-	c.rings = 3
-	return c
+func _anchor(i: int, rest: Vector3) -> Vector3:
+	var p := skeleton.get_bone_global_rest(i).affine_inverse() * rest
+	return skeleton.to_global(skeleton.get_bone_global_pose(i) * p)
 
 
-func _box(s: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = s
-	return b
+func face_pos() -> Vector3:
+	return _anchor(_head, REST_EYE)
 
 
-func _part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	parent.add_child(mi)
-	mi.position = pos
-	mi.rotation = rot
-	return mi
+func chest_pos() -> Vector3:
+	return _anchor(_chest, REST_CHEST)
 
 
-## Рука: плечо → локоть → кисть. s = +1 левая (на +X), −1 правая. Висит вниз (ось −Y).
-func _arm(m_body: Material, m_soft: Material, m_core: Material, s: float) -> Node3D:
-	var sh := Node3D.new()
-	sh.name = "ArmL" if s > 0 else "ArmR"
-	body.add_child(sh)
-	sh.position = Vector3(s * 3.35, 9.5, 0)
-	sh.rotation = Vector3(0.05, 0, s * 0.22)
-	_part(sh, _box(Vector3(0.95, 0.95, 0.95)), m_soft, Vector3.ZERO)
-	_part(sh, _box(Vector3(0.78, 3.0, 0.78)), m_body, Vector3(0, -1.7, 0))
-	var el := Node3D.new()
-	el.name = "Elbow"
-	sh.add_child(el)
-	el.position = Vector3(0, -3.25, 0)
-	el.rotation = Vector3(-0.25, 0, 0)
-	_part(el, _box(Vector3(0.7, 2.7, 0.7)), m_body, Vector3(0, -1.4, 0))
-	var wr := Node3D.new()
-	wr.name = "Wrist"
-	el.add_child(wr)
-	wr.position = Vector3(0, -2.85, 0)
-	_part(wr, _box(Vector3(1.15, 1.0, 0.7)), m_soft, Vector3(0, -0.4, 0))
-	# три пальца-«пикселя»; у правой — отдельный указательный
-	for k in 3:
-		_part(wr, _box(Vector3(0.26, 0.6, 0.3)), m_body, Vector3(-0.38 + k * 0.38, -1.15, 0.05))
-	var f := Node3D.new()
-	f.name = "Finger"
-	wr.add_child(f)
-	f.position = Vector3(0.1, -0.9, 0.0)
-	_part(f, _box(Vector3(0.28, 1.5, 0.3)), m_core, Vector3(0, -0.75, 0))
-	if s > 0:
-		f.visible = false
-	return sh
+func _play(clip: StringName, time := 0.0, blend := 0.12) -> void:
+	_motion = clip
+	_elapsed = 0.0
+	var length := player.get_animation(clip).length
+	_duration = time if time > 0.0 else length
+	var speed := 1.0 if clip == &"Laugh" else length / _duration
+	player.play(clip, blend, speed)
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	# случайные «сбои» сами по себе
-	_burst_in -= delta
-	if _burst_in <= 0.0:
-		_burst_in = randf_range(0.5, 2.2)
-		glitch = maxf(glitch, randf_range(0.4, 0.9))
-	glitch = move_toward(glitch, 0.0, delta * 2.2)
-	_bob = sin(_t * 1.3) * 0.45
-	body.position.y = 1.2 + _bob
-	body.rotation.z = sin(_t * 0.9) * 0.025
-	# хохот: голова и плечи трясутся
-	_laugh = move_toward(_laugh, 0.0, delta)
-	var shake := _laugh * sin(_t * 38.0) * 0.12
-	head.position = Vector3(0, 12.0 + absf(shake) * 2.0, 0)
-	head.rotation = Vector3(-0.08 - _laugh * 0.25 + shake, sin(_t * 0.7) * 0.08, 0)
-	var hrt := body.get_node_or_null("Heart") as Node3D
-	if hrt:
-		hrt.rotation += Vector3(1.3, 2.1, 0.4) * delta
-		hrt.scale = Vector3.ONE * (1.0 + 0.15 * sin(_t * 6.0))
-	for e in eyes:
-		e.scale = Vector3(1.0, maxf(0.02, eyes_open * (1.0 - 0.9 * float(randf() < glitch * 0.08))), 1.0)
-	var mo := maxf(mouth_open, _laugh * (0.5 + 0.5 * absf(sin(_t * 19.0))))
-	for i in mouth.size():
-		var r: Vector3 = _mouth_rest[i]
-		mouth[i].position = r + Vector3(0, (0.25 if i % 2 == 0 else -0.25) * mo, 0)
-	for b in _bits:
-		b.a += float(b.s) * delta
-		var n := b.n as Node3D
-		n.position = Vector3(cos(b.a) * float(b.r), float(b.h) + sin(_t * 1.7 + float(b.r)) * 0.6 + _bob, sin(b.a) * float(b.r))
-		n.rotation += (b.spin as Vector3) * delta
-		n.visible = power > 0.05 and randf() > glitch * 0.25
-	for w in _words:
-		w.a += float(w.s) * delta
-		var l := w.n as Label3D
-		l.position = Vector3(cos(w.a) * float(w.r), float(w.h) + _bob, sin(w.a) * float(w.r))
-		l.modulate.a = power * (0.55 + 0.45 * sin(_t * 3.0 + float(w.r))) * (0.2 if randf() < glitch * 0.3 else 1.0)
-	_apply()
+func appear(time := 0.8) -> void:
+	_awake = -1.0
+	power = 0.0
+	eyes_open = 0.0
+	dissolve = 0.0
+	_watch_heroes = false
+	_play(&"Appear", time, 0.0)
+	burst()
 
 
-func _apply() -> void:
-	for m in _mats:
-		m.set_shader_parameter("power", power)
-		m.set_shader_parameter("glitch", glitch)
-		m.set_shader_parameter("dissolve", dissolve)
-	if light:
-		light.light_energy = power * (2.6 + glitch * 3.0) * (1.0 - dissolve)
-	if tail:
-		tail.emitting = power > 0.2 and dissolve < 0.5
+func open_eyes(time := 0.3) -> void:
+	_awake = 0.0
+	_open_time = maxf(time, 0.001)
 
 
-# ================================================================== анимации
-
-func appear(time := 0.7) -> void:
-	var tw := create_tween()
-	tw.tween_method(func(k: float):
-		power = k * (0.6 + 0.4 * float(randf() > 0.3 * (1.0 - k))), 0.0, 1.0, time)
-	tw.tween_callback(func(): power = 1.0)
-	burst(1.0)
-
-
-func open_eyes(time := 0.35) -> void:
-	var tw := create_tween()
-	tw.tween_property(self, "eyes_open", 1.0, time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+## Пропуск первой части возможен даже до первого кадра проявления.
+func show_now() -> void:
+	_awake = 4.0
+	eyes_open = 1.0
+	power = 1.0
+	dissolve = 0.0
+	_chuckle = 0.0
+	_play(&"Idle", 0.0, 0.0)
+	_transmit()
 
 
 func burst(strength := 1.0) -> void:
 	glitch = maxf(glitch, strength)
 
 
+func point_at(target: Vector3, time := 0.75) -> void:
+	_target = target
+	_play(&"Point", time, 0.09)
+
+
 func laugh(time := 1.6) -> void:
-	_laugh = time
+	if _motion == &"Point":
+		# В первой реплике палец продолжает указывать на выбранную цель.
+		_chuckle = time
+	else:
+		_play(&"Laugh", time, 0.18)
 
 
-## Правая рука показывает на точку в мире (палец вытягивается).
-func point_at(target: Vector3, time := 0.7) -> void:
-	var sh_pos := arm_r.global_position
-	var d := (body.global_basis.inverse() * (target - sh_pos)).normalized()
-	var q := Quaternion(Vector3.DOWN, d)
-	var tw := create_tween().set_parallel()
-	tw.tween_property(arm_r, "quaternion", q, time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(elbow_r, "rotation", Vector3.ZERO, time * 0.8)
-	tw.tween_property(finger, "scale", Vector3.ONE, time * 0.6).set_delay(time * 0.4)
-
-
-## Обе руки вверх — «сейчас всё сломаю».
 func raise_arms(time := 0.6) -> void:
-	var tw := create_tween().set_parallel()
-	tw.tween_property(arm_l, "quaternion", Quaternion(Vector3.DOWN, Vector3(0.55, 0.8, 0.25).normalized()), time) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(arm_r, "quaternion", Quaternion(Vector3.DOWN, Vector3(-0.55, 0.8, 0.25).normalized()), time) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(elbow_l, "rotation", Vector3(-0.5, 0, 0), time)
-	tw.tween_property(elbow_r, "rotation", Vector3(-0.5, 0, 0), time)
-	tw.tween_property(finger, "scale", Vector3(1, 0.05, 1), time * 0.5)
+	_play(&"Raise", time, 0.08)
 
 
 func arms_down(time := 0.6) -> void:
-	var tw := create_tween().set_parallel()
-	tw.tween_property(arm_l, "quaternion", _rest_l, time)
-	tw.tween_property(arm_r, "quaternion", _rest_r, time)
+	_watch_heroes = true
+	_chuckle = 0.0
+	_play(&"Idle", 0.0, time)
 
 
-## Рассыпается на пиксели и исчезает.
-func vanish(time := 1.2) -> Signal:
-	burst(1.0)
-	var tw := create_tween()
-	tw.tween_property(self, "dissolve", 1.0, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(self, "power", 0.0, time).set_delay(time * 0.5)
-	return tw.finished
+func vanish(time := 1.1) -> Signal:
+	_start_loss = dissolve
+	_start_power = power
+	if _motion == &"Vanish":
+		# Повторный пропуск во время распада не возвращает силуэт.
+		_elapsed = 0.0
+		_duration = maxf(time, 0.001)
+	else:
+		_play(&"Vanish", time, 0.15)
+	burst()
+	return vanished
 
 
-## Точка на лице (для кадров камеры).
-func face_pos() -> Vector3:
-	return head.global_position + head.global_basis.z * 1.4
+func _advance(delta: float) -> void:
+	# Удерживаем последний кадр до склейки, сохраняя возможность плавного выхода.
+	if _motion == &"Point":
+		player.advance(clampf(_duration - _elapsed - 0.0001, 0.0, delta))
+	else:
+		player.advance(delta)
+	_elapsed += delta
+	var k := clampf(_elapsed / _duration, 0.0, 1.0)
+	match _motion:
+		&"Appear":
+			power = smoothstep(0.0, 1.0, k)
+			if k >= 1.0:
+				_play(&"Idle")
+		&"Laugh":
+			if k >= 1.0:
+				_play(&"Idle", 0.0, 0.2)
+		&"Raise":
+			if k >= 1.0:
+				_play(&"Surge", 0.0, 0.05)
+				burst(0.85)
+		&"Vanish":
+			dissolve = lerpf(_start_loss, 1.0, k * k)
+			power = _start_power * (1.0 - smoothstep(0.65, 1.0, k))
+			if k >= 1.0:
+				_motion = &"Off"
+				vanished.emit()
 
 
-func chest_pos() -> Vector3:
-	return body.global_transform * Vector3(0, 7.5, 0)
+func _turn(i: int, delta: Quaternion) -> void:
+	var parent := skeleton.get_bone_parent(i)
+	var q := skeleton.get_bone_global_pose(parent).basis.orthonormalized().get_rotation_quaternion()
+	var pose := skeleton.get_bone_pose_rotation(i)
+	skeleton.set_bone_pose_rotation(i, (q.inverse() * delta * q * pose).normalized())
+
+
+func _aim() -> void:
+	var k := smoothstep(0.65, 1.0, _elapsed / _duration)
+	if k <= 0.0:
+		return
+	var pivot := skeleton.get_bone_global_pose(_arm).origin
+	var p := skeleton.get_bone_global_pose(_index).origin - pivot
+	var axis := (skeleton.get_bone_global_pose(_tip).origin - pivot - p).normalized()
+	var goal := skeleton.to_local(_target) - pivot
+	if goal.length_squared() < 0.00001:
+		return
+	# Пересекаем луч пальца со сферой радиуса |цель − плечо|. После поворота
+	# вокруг плеча через цель проходит именно луч пальца, даже при согнутом локте.
+	var a := p.dot(axis)
+	var d := a * a + goal.length_squared() - p.length_squared()
+	var ray := p + axis * (sqrt(maxf(d, 0.0)) - a)
+	var correction := Quaternion(ray.normalized(), goal.normalized())
+	_turn(_arm, Quaternion.IDENTITY.slerp(correction, k))
+
+
+func _expression(delta: float) -> void:
+	var key := ""
+	var strength := 0.0
+	var chuckle := 0.64 + 0.28 * sin(18.0 * _elapsed)
+	var blink := 0.0
+	if _awake > 3.0:
+		var phase := fposmod(_awake - 3.0, 4.3)
+		blink = 1.0 - smoothstep(0.0, 0.085, absf(phase - 0.92))
+	match _motion:
+		&"Point":
+			key = "Laughing" if _chuckle > 0.0 else "Rage"
+			strength = chuckle if _chuckle > 0.0 else 0.78
+		&"Laugh":
+			key = "Laughing"
+			strength = chuckle
+		&"Raise", &"Surge":
+			key = "Rage"
+			strength = 1.0
+		&"Vanish":
+			key = "Shock"
+			strength = 0.85
+		_:
+			if _awake < 0.4:
+				key = "Shock"
+				strength = 0.56
+			elif _awake < 1.0:
+				key = "LookL"
+				strength = 0.66
+			elif _awake < 1.48:
+				key = "LookR"
+				strength = 0.71
+			elif _awake < 2.45:
+				key = "Skeptic"
+				strength = 0.83
+			else:
+				key = "Rage"
+				strength = 0.38 + 0.14 * sin(_t * 2.2)
+	var closed := maxf(blink, 1.0 - eyes_open)
+	# Одна и та же скорость для всех ключей: выпуклая смесь, сумма всегда ≤ 1.
+	var response := 1.0 - exp(-delta * (42.0 if closed > 0.0 else 19.0))
+	for name_: String in EXPRESSIONS:
+		var i: int = _morphs[name_]
+		var weight := (1.0 - closed) * strength if key == name_ else 0.0
+		if name_ == "Blink":
+			weight = closed
+		face.set_blend_shape_value(i, lerpf(face.get_blend_shape_value(i), weight, response))
+
+
+func _process(delta: float) -> void:
+	if _motion == &"Off":
+		return
+	_t += delta
+	glitch = move_toward(glitch, 0.0, delta * 2.4)
+	if _awake >= 0.0:
+		_awake += delta
+		eyes_open = smoothstep(0.0, _open_time, _awake)
+	# Снимаем процедурные поправки перед выборкой следующего кадра.
+	skeleton.set_bone_pose_rotation(_arm, _arm_pose)
+	skeleton.set_bone_pose_rotation(_head, _head_pose)
+	_advance(delta)
+	_arm_pose = skeleton.get_bone_pose_rotation(_arm)
+	_head_pose = skeleton.get_bone_pose_rotation(_head)
+	model.position.y = 0.54 + 0.082 * sin(_t * 2.0)
+	_pitch = lerpf(_pitch, 0.21 if _watch_heroes else 0.0, 1.0 - exp(-delta * 5.0))
+	_chuckle = maxf(0.0, _chuckle - delta)
+	var shake := smoothstep(0.0, 0.15, _chuckle) * sin(_chuckle * 24.0)
+	_turn(_head, Quaternion(Vector3.RIGHT, _pitch + 0.066 * shake))
+	if _motion == &"Point":
+		_aim()
+	_expression(delta)
+	_transmit()
+
+
+func _projector() -> void:
+	_light = OmniLight3D.new()
+	_light.light_color = Color(0.47, 0.33, 1.0)
+	_light.omni_range = 38.0
+	_light.omni_attenuation = 1.2
+	_light.position = Vector3(0, 7.8, 1.4)
+	add_child(_light)
+	_ring = ShaderMaterial.new()
+	_ring.shader = RING
+	_ring.set_shader_parameter("color", Color(0.52, 0.51, 1.0))
+	_ring.set_shader_parameter("energy", 2.3)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(9.2, 9.2)
+	var emitter := MeshInstance3D.new()
+	emitter.mesh = plane
+	emitter.material_override = _ring
+	emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	emitter.position.y = 0.22 # верх ковра в мировых координатах y = 0.43
+	add_child(emitter)
+	wave_material = StandardMaterial3D.new()
+	wave_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wave_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	wave_material.albedo_color = Color(0.54, 0.68, 1.0)
+	var shard := BoxMesh.new()
+	var tint := StandardMaterial3D.new()
+	tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tint.vertex_color_use_as_albedo = true
+	shard.material = tint
+	_pixels = MultiMesh.new()
+	_pixels.transform_format = MultiMesh.TRANSFORM_3D
+	_pixels.use_colors = true
+	_pixels.mesh = shard
+	_pixels.instance_count = PIXELS
+	var bits := MultiMeshInstance3D.new()
+	bits.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	bits.multimesh = _pixels
+	bits.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bits)
+	var colors := [Color(0.12, 0.51, 1.0), Color(0.34, 0.13, 1.0), Color(0.83, 0.14, 0.95)]
+	for i in PIXELS:
+		_pixels.set_instance_color(i, colors[i % 3])
+
+
+func _transmit() -> void:
+	model.visible = power > 0.001 and dissolve < 1.0
+	var pulse := pow(maxf(0.0, cos(_t * 3.3)), 48.0) * 0.16
+	var data := Vector4(power, maxf(glitch, pulse), dissolve, eyes_open)
+	for mat in _layers:
+		mat.set_shader_parameter("transmission", data)
+	_light.light_energy = (2.6 + 2.4 * glitch) * power * (1.0 - dissolve)
+	_ring.set_shader_parameter("fade", power)
+	# Один MultiMesh. В покое — редкие осколки, при распаде — фронт пикселей.
+	var sweep := sin(PI * clampf(1.0 - power + dissolve, 0.0, 1.0))
+	var count := 12 + int((PIXELS - 12) * sweep)
+	_pixels.visible_instance_count = count if model.visible else 0
+	for i in _pixels.visible_instance_count:
+		var a := i * 2.4 + _t * 0.46
+		var k := fposmod(i * 0.618 + _t * 0.16, 1.0)
+		var r := 3.6 + 0.52 * sin(i * 7.0 + _t)
+		var p := Vector3(cos(a) * r, 0.5 + 15.0 * k, sin(a) * r)
+		if i >= 12:
+			p.y = 0.7 + 15.0 * dissolve + (k - 0.5) * 6.0
+			p.x *= 0.75
+		elif p.y > 10.7:
+			p.z = -absf(p.z)
+		var s := (0.13 + 0.08 * (i % 3)) * sin(PI * k) * power
+		var basis_ := Basis(Vector3.UP, 0.15 * sin(a * 2.0)).scaled(Vector3(1.6, 1.0, 0.5) * s)
+		_pixels.set_instance_transform(i, Transform3D(basis_, p))
