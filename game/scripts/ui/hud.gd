@@ -671,7 +671,8 @@ func show_prompt(key: String, text: String, pos: Variant = null) -> void:
 	if prompt.goal < 0.5:
 		prompt.k = 0.0
 		prompt.has_pos = false
-		Sfx.play("ui_select", -22.0, 0.05, 1.6)
+		if not device or device.id != "garland":
+			Sfx.hover()
 	else:
 		prompt.k = minf(prompt.k, 0.85)
 	prompt.key = key
@@ -833,6 +834,7 @@ func _next_line() -> void:
 	Sfx.play("radio", -14.0 if dialog_active else -6.0, 0.03)
 	if not dialog_active:
 		dialog_active = true
+		Sfx.duck("radio", -3.5, 0.18)
 		if _dialog_tw:
 			_dialog_tw.kill()
 		var tw := create_tween()
@@ -850,6 +852,7 @@ func _close_dialog() -> void:
 	if not dialog_active:
 		return
 	dialog_active = false
+	Sfx.duck("radio", 0.0, 0.45)
 	if _dialog_tw:
 		_dialog_tw.kill()
 	var tw := create_tween()

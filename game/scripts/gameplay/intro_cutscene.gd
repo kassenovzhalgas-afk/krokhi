@@ -70,7 +70,6 @@ var todo: Array = []            ## что Глюк сломает (ещё не �
 
 var _skip := false
 var _hold := 0.0
-var _drone: AudioStreamPlayer
 var _was_train := true
 
 # экранный слой
@@ -103,7 +102,8 @@ func play() -> void:
 	_build_layer()
 	hud.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	Sfx.stop_music(1.2)
+	Sfx.play_music("music_shadow", -11.0, 0.78)
+	Sfx.play_ambience(-13.0, 0.7, "villain_drone")
 	_was_train = room.train_running
 	room.train_running = false
 	# вся техника ещё работает — Глюк сломает её у нас на глазах
@@ -123,9 +123,6 @@ func play() -> void:
 	villain.global_position = vpos
 	villain.scale = Vector3.ONE * VS
 	villain.rotation.y = atan2(-to_v.x, -to_v.z)     # лицом к героям
-	_drone = Sfx.loop_player("villain_drone", -40.0)
-	_drone.play()
-	create_tween().tween_property(_drone, "volume_db", -9.0, 1.5)
 	await _phase_a()
 	if not is_inside_tree():
 		return
@@ -144,15 +141,16 @@ func _phase_a() -> void:
 	if rig.cut_cam:
 		rig.cut_cam.fov = 42.0
 	split = 0.0025
-	await _wait(0.35)
+	if await _wait(0.35): return
 	create_tween().tween_property(black, "color:a", 0.0, 0.5)
-	Sfx.play("glitch", -4.0)
+	Sfx.shot("glitch", -4.0)
 	_glitch(1.0)
 	villain.appear(0.8)
 	if await _wait(0.9): return
 	villain.open_eyes(0.3)
-	Sfx.play("glitch_short", -8.0, 0.05, 0.7)
+	Sfx.shot("eye_lock", -7.0)
 	if await _wait(0.5): return
+	Sfx.shot("system", -4.0)
 	_say("ГЛЮК", "С-с-систем-ма... в-взломана.", Color(0.4, 1.0, 0.92))
 	# медленный наезд на лицо
 	var push := face - to_v * 3.5 * VS + side * 0.35 * VS + Vector3.UP * 0.15 * VS
@@ -162,13 +160,14 @@ func _phase_a() -> void:
 	var wide := vpos - to_v * 34.0 - side * 17.0 + Vector3.UP * 25.0
 	var look := vpos + Vector3.UP * 26.5 - side * 3.0
 	_glitch(0.7)
-	Sfx.play("glitch_short", -7.0)
+	Sfx.shot("glitch_short", -8.0)
 	rig.cutscene(wide, look, 1.5, wide.distance_to(look))
 	if rig.cut_cam:
 		create_tween().tween_property(rig.cut_cam, "fov", 50.0, 1.5)
 	if await _wait(0.9): return
 	villain.point_at(center + Vector3.UP * 6.0 - side * 4.0, 0.75)
-	Sfx.play("zap", -12.0, 0.0, 0.6)
+	Sfx.shot("point", -9.0)
+	Sfx.shot("target", -4.0)
 	_say("ГЛЮК", "А вот и вы... К-К-КРОХИ.", Color(0.4, 1.0, 0.92))
 	if await _wait(1.0): return
 	villain.laugh(0.8)
@@ -183,6 +182,9 @@ func _phase_a() -> void:
 
 func _open_select() -> void:
 	phase = "select"
+	Sfx.end_shots()
+	Sfx.play_music("music_lullaby", -9.0, 1.25)
+	Sfx.play_ambience(-18.0, 1.1)
 	_skip = false
 	black.color.a = 0.0
 	_sub_hide()
@@ -216,6 +218,8 @@ func _on_cancelled() -> void:
 func _on_confirmed(id: String) -> void:
 	hero_id = id
 	phase = "b"
+	Sfx.play_music("music_shadow", -11.0, 0.7)
+	Sfx.play_ambience(-14.0, 0.65, "villain_drone")
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	await _phase_b()
 	if not is_inside_tree():
@@ -246,7 +250,8 @@ func _phase_b() -> void:
 	if await _wait(0.7): return
 	me.mood = "angry"
 	me.mood_t = 4.0
-	Sfx.play("jump", -10.0)
+	Sfx.shot("jump", -12.0)
+	Sfx.shot("ask_" + hero_id, -5.0)
 	me.hop = 0.0
 	_say(Game.hero_name(hero_id).to_upper(), "Эй! Ты ещё кто такой?!", tint)
 	if await _wait(2.0): return
@@ -259,7 +264,7 @@ func _phase_b() -> void:
 	_glitch(0.8)
 	Sfx.play("glitch_short", -6.0)
 	villain.laugh(1.6)
-	Sfx.play("villain_laugh", -4.0)
+	Sfx.shot("villain_laugh", -4.0)
 	_say("ГЛЮК", "Я — ГЛЮК! И вся техника в этой комнате теперь — МОЯ!", Color(0.4, 1.0, 0.92))
 	var low2 := low + (face - low).normalized() * 6.0
 	rig.cutscene(low2, low_look, 2.6, low2.distance_to(face))
@@ -268,11 +273,12 @@ func _phase_b() -> void:
 	var far := center - to_v * 15.0 - side * 4.0 + Vector3.UP * 9.0
 	rig.cutscene(far, vpos + Vector3.UP * 17.0, 0.0, far.distance_to(vpos))
 	villain.raise_arms(0.5)
+	Sfx.shot("surge", -6.5)
+	Sfx.stop_music(0.5)
 	_sub_hide()
 	if await _wait(0.45): return
 	_shockwave()
-	Sfx.play("glitch", -2.0)
-	Sfx.play("zap", -4.0, 0.0, 0.5)
+	Sfx.shot("shock", -3.0)
 	rig.shake(0.35, 0.5)
 	_glitch(1.0)
 	if await _wait(0.9): return
@@ -284,7 +290,7 @@ func _phase_b() -> void:
 			continue
 		rig.cutscene(s[1], s[2], 0.0, (s[1] as Vector3).distance_to(s[2]))
 		_glitch(1.0)
-		Sfx.play("glitch_short", -5.0, 0.08)
+		Sfx.shot("score_cut_%d" % n, -9.0)
 		if await _wait(0.14): return
 		_break(id, s[3])
 		if await _wait(0.72 if id == "remote" else 0.52): return
@@ -296,7 +302,7 @@ func _phase_b() -> void:
 			for a in select.actors:
 				a.mood = "surprised"
 				a.mood_t = 1.4
-			Sfx.play("glitch_short", -9.0, 0.0, 0.8)
+			Sfx.shot("gasp", -6.0)
 			if await _wait(0.85): return
 	# снова Глюк: хохочет и рассыпается
 	var last := vpos - to_v * 44.0 + side * 8.0 + Vector3.UP * 20.0
@@ -304,14 +310,15 @@ func _phase_b() -> void:
 	rig.cutscene(last, last_look, 0.0, last.distance_to(last_look))
 	villain.arms_down(0.4)
 	villain.laugh(2.2)
-	Sfx.play("villain_laugh", -3.0, 0.0, 0.92)
+	Sfx.shot("taunt", -4.0)
 	_glitch(0.9)
 	_say("ГЛЮК", "Попробуйте почините, крохи! Ха-ха-ха!", Color(0.4, 1.0, 0.92))
 	var last2 := last + (last_look - last).normalized() * 7.0
 	rig.cutscene(last2, last_look, 2.2, last2.distance_to(last_look))
 	if await _wait(2.1): return
 	villain.vanish(1.1)
-	Sfx.play("glitch", -3.0)
+	Sfx.shot("evaporate", -4.5)
+	Sfx.play_ambience(-18.0, 1.0)
 	_glitch(1.0)
 	if await _wait(1.0): return
 	# кроха не боится: «ещё как починим!»
@@ -324,7 +331,8 @@ func _phase_b() -> void:
 	me.mood = "angry"
 	me.mood_t = 2.4
 	me.hop = 0.0
-	Sfx.play("jump", -9.0)
+	Sfx.shot("jump", -12.0)
+	Sfx.shot("resolve_" + hero_id, -4.5)
 	_say(Game.hero_name(hero_id).to_upper(), "Ещё как починим! Вперёд, крохи!", tint)
 	if await _wait(2.0): return
 
@@ -334,7 +342,7 @@ func _break(id: String, at: Vector3) -> void:
 	room.set_fixed(id, false)
 	Fx.sparks(room, at, 46, 11.0)
 	Fx.sparks(room, at, 18, 6.0, Color(0.4, 1.0, 0.9))
-	Sfx.play("zap", -6.0, 0.1)
+	Sfx.shot("trip_" + id, -5.0)
 	rig.shake(0.25, 0.3)
 	var l := Label3D.new()
 	l.text = "ERROR"
@@ -377,6 +385,9 @@ func _shockwave() -> void:
 
 func _finale() -> void:
 	phase = "end"
+	Sfx.end_shots(0.18)
+	Sfx.stop_music(0.32)
+	Sfx.play_ambience(-18.0, 0.5)
 	_skip = false
 	_sub_hide()
 	# что бы ни пропустили — техника сломана, Глюк исчез
@@ -386,8 +397,6 @@ func _finale() -> void:
 	var tw := create_tween()
 	tw.tween_property(black, "color:a", 1.0, 0.35)
 	await tw.finished
-	if is_inside_tree() and _drone:
-		create_tween().tween_property(_drone, "volume_db", -50.0, 1.0)
 	_bars(false, 0.01)
 	_show_title()
 	await _wait(2.6)
@@ -411,10 +420,7 @@ func _cleanup(restore: bool) -> void:
 	if select:
 		select.close()
 		select = null
-	if _drone:
-		_drone.stop()
-		_drone.queue_free()
-		_drone = null
+	Sfx.end_shots(0.25)
 	# экран остаётся чёрным — дальше main плавно открывает детскую
 	hud.fade_rect.color.a = 0.0 if restore else 1.0
 	hud.visible = true
@@ -461,9 +467,11 @@ func _process(delta: float) -> void:
 
 
 func _skip_now() -> void:
+	Sfx.end_shots()
 	_sub_hide()
 	_glitch(1.0)
-	Sfx.play("glitch_short", -6.0)
+	if phase == "b":
+		Sfx.play("glitch_short", -7.0)
 	if phase == "a":
 		await get_tree().process_frame
 		if villain:
@@ -612,4 +620,4 @@ func _show_title() -> void:
 	tw.tween_property(title_box, "modulate:a", 1.0, 0.35)
 	tw.tween_property(big, "appear", 1.0, 0.83)
 	tw.tween_property(line, "modulate:a", 1.0, 0.35).set_delay(0.42)
-	Sfx.play("chime_up", -6.0)
+	Sfx.shot("score_title", -5.5)

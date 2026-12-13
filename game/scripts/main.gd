@@ -44,9 +44,13 @@ func _ready() -> void:
 	if level.has_method("spawn_point"):
 		var sp: Transform3D = level.spawn_point()
 		hero.place(sp.origin, rad_to_deg(sp.basis.get_euler().y))
-	hero.footstep.connect(Sfx.step)
-	hero.jumped.connect(func(): Sfx.play("jump", -10.0, 0.06))
-	hero.landed.connect(func(i: float): Sfx.play("land", clampf(-20.0 + i * 1.2, -20.0, -6.0), 0.08))
+	hero.footstep.connect(func(): Sfx.step(hero.step_surface()))
+	hero.jumped.connect(func():
+		if not hero.driving:
+			Sfx.play("jump_air" if hero.air_jumping else "jump", -10.0, 0.03))
+	hero.landed.connect(func(i: float):
+		if mode != "menu" and not hero.driving and i > 2.0:
+			Sfx.play("land" + hero.step_surface(), clampf(-20.0 + i * 1.2, -20.0, -6.0), 0.05))
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
@@ -184,9 +188,7 @@ func _start_room() -> void:
 	hero.velocity = Vector3.ZERO
 	world._snap_camera(sp.origin, sp.origin + hero.forward() * 10.0)
 	rig.cutscene_release(0.0)
-	Sfx.play_music("music_lullaby", -13.0, 3.0)
-	if not Sfx.ambience.playing:
-		Sfx.play_ambience(-8.0, 3.0)
+	Sfx.room_mix()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	hud.fade_to(0.0, 1.0)
@@ -217,6 +219,7 @@ func _open_device(id: String, intro := true) -> void:
 	dev_level = DeviceLevel.new(id)
 	dev_level.name = "DeviceBay"
 	set_area("device")
+	Sfx.board_mix(id)
 	repair = DeviceRepair.new()
 	repair.name = "Repair"
 	add_child(repair)
@@ -297,6 +300,7 @@ func _leave_device(id: String, fixed: bool, mistakes: int, secs: float) -> void:
 	episode.active = false
 	set_area("room")
 	_close_device()
+	Sfx.room_mix()
 	mode = "room"
 	device_id = ""
 	rig.cutscene_release(0.0)

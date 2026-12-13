@@ -350,7 +350,7 @@ func _button(text: String, col: Color, primary: bool) -> Button:
 	b.add_theme_stylebox_override("pressed", p)
 	b.add_theme_stylebox_override("disabled", d)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.mouse_entered.connect(func(): if not b.disabled: Sfx.play("ui_select", -22.0, 0.05, 1.5))
+	b.mouse_entered.connect(func(): if not b.disabled: Sfx.hover())
 	return b
 
 
@@ -576,7 +576,7 @@ class MapView extends Control:
 				hover = h
 				mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" else Control.CURSOR_ARROW
 				if h != "":
-					Sfx.play("ui_select", -24.0, 0.05, 1.7)
+					Sfx.hover()
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			var h := _pick(e.position)
 			if h != "":

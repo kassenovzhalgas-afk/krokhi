@@ -1,67 +1,79 @@
 extends Node
-## Звук: короткие эффекты, музыка, фон комнаты и «телевизор».
-## Громкость каждой группы — своя шина: Music, SFX, Ambience (меняется в настройках).
+## Единый микшер. Score — фон под репликами, а музыкальные акценты идут
+## напрямую в Music. Громкость, выбранная игроком, всегда остаётся на родительской шине.
+signal cue_started(key: String)
 
 const DIR := "res://assets/audio/"
-const NAMES := [
-	"step_1", "step_2", "step_3", "step_4", "jump", "land", "pickup", "throw", "clink", "desolder",
-	"solder", "power_click", "burn", "dim", "ir_pulse", "tv_on", "radio", "notebook", "ui_select",
-	"ui_back", "success", "fail", "music_lullaby", "cartoon", "ambience_room",
-	"tp_charge", "tp_out", "tp_in", "lid_open", "dive", "star", "glitch", "glitch_short", "villain_drone",
-	"villain_laugh", "zap", "unlock", "beep", "key_click", "train_whistle", "toy_motor", "chime_up",
-	"xylo_0", "xylo_1", "xylo_2", "xylo_3", "xylo_4", "xylo_5", "xylo_6", "xylo_7",
-	"train_chug", "zip_whirr", "drum_boing", "wood_tap", "car_horn", "ball_kick", "hydraulic", "pc_boot",
-	"car_engine", "hover_hum", "hover_on", "hover_off", "hover_boost",
-]
-
-var streams := {}
+const LOOPS := ["cartoon", "train_chug", "zip_whirr", "hydraulic", "car_engine", "toy_motor", "hover_hum"]
+const POOL_SIZE := 24
+var streams: Dictionary = {}
 var music: AudioStreamPlayer
 var ambience: AudioStreamPlayer
 var tv: AudioStreamPlayer
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
-var _music_tw: Tween
-var _amb_tw: Tween
 var _last_step := 0
+var _hover_cooldown := 0.0
+var _fades := {}
+var _tail := {}
+var _shots: Array[AudioStreamPlayer] = []
+var _ducks := {}
+var _duck_tw: Tween
+var _tv_tw: Tween
+var _coda: AudioStreamPlayer
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_make_buses()
-	for n in NAMES:
-		var s: AudioStream = load(DIR + n + ".wav")
-		if s:
-			streams[n] = s
-	for n in ["music_lullaby", "cartoon", "ambience_room", "train_chug", "zip_whirr", "hydraulic", "car_engine", "toy_motor", "villain_drone", "hover_hum"]:
-		_loop(streams.get(n))
-	for i in 14:
+	# ResourceLoader видит исходные имена и в редакторе, и в экспортированном PCK.
+	for file in ResourceLoader.list_directory(DIR):
+		if file.get_extension() not in ["wav", "ogg"]:
+			continue
+		var key := file.get_basename()
+		var s := load(DIR + file) as AudioStream
+		if s == null or streams.has(key):
+			push_error("Ошибка загрузки звука " + file)
+			continue
+		if s is AudioStreamOggVorbis:
+			s.loop = true
+		elif s is AudioStreamWAV and key in LOOPS:
+			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			s.loop_begin = 0
+			s.loop_end = roundi(s.get_length() * s.mix_rate)
+		streams[key] = s
+	for i in POOL_SIZE:
 		_pool.append(_player("SFX"))
-	music = _player("Music")
+	music = _player("Score")
 	ambience = _player("Ambience")
 	tv = _player("TV")
+	_coda = _player("Music")
+	_coda.finished.connect(func(): duck("finale", 0.0, 1.3))
 
 
 func _make_buses() -> void:
-	for b in ["Music", "SFX", "Ambience", "TV"]:
-		if AudioServer.get_bus_index(b) != -1:
-			continue
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, b)
-		AudioServer.set_bus_send(i, "Master")
-	# Телевизор звучит издалека, через комнату: глуше и с эхом.
+	for b in ["Music", "SFX", "Ambience", "TV", "Score"]:
+		if AudioServer.get_bus_index(b) == -1:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	var tvi := AudioServer.get_bus_index("TV")
 	AudioServer.set_bus_send(tvi, "SFX")
+	AudioServer.set_bus_send(AudioServer.get_bus_index("Score"), "Music")
 	if AudioServer.get_bus_effect_count(tvi) == 0:
 		var lp := AudioEffectLowPassFilter.new()
-		lp.cutoff_hz = 2600.0
+		lp.cutoff_hz = 3200.0
 		AudioServer.add_bus_effect(tvi, lp)
 		var rv := AudioEffectReverb.new()
 		rv.room_size = 0.55
 		rv.damping = 0.6
-		rv.wet = 0.25
-		rv.dry = 0.85
+		rv.wet = 0.19
+		rv.dry = 0.86
 		AudioServer.add_bus_effect(tvi, rv)
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.pre_gain_db = 4.5
+	limiter.ceiling_db = -1.6
+	limiter.release = 0.14
+	AudioServer.add_bus_effect(0, limiter)
 
 
 func _player(bus: String) -> AudioStreamPlayer:
@@ -71,87 +83,219 @@ func _player(bus: String) -> AudioStreamPlayer:
 	return p
 
 
-func _loop(s: AudioStream) -> void:
-	var w := s as AudioStreamWAV
-	if w and w.loop_mode == AudioStreamWAV.LOOP_DISABLED:
-		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		w.loop_begin = 0
-		w.loop_end = int(round(w.get_length() * w.mix_rate))
+func _process(delta: float) -> void:
+	_hover_cooldown = maxf(0.0, _hover_cooldown - delta)
 
 
-## Короткий звук. pitch_var — случайный разброс высоты, чтобы повторы не надоедали.
-func play(n: String, vol_db := 0.0, pitch_var := 0.0, pitch := 1.0) -> AudioStreamPlayer:
-	var s: AudioStream = streams.get(n)
-	if s == null:
+func hover() -> void:
+	if _hover_cooldown <= 0.0:
+		_hover_cooldown = 0.085
+		play("ui_hover", -17.0)
+
+
+func _voice(n: String, db: float, pitch: float, bus: String) -> AudioStreamPlayer:
+	if not streams.has(n):
+		push_error("Нет звука " + n)
 		return null
-	var p := _pool[_next]
-	_next = (_next + 1) % _pool.size()
-	p.stream = s
-	p.volume_db = vol_db
-	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_var, pitch_var))
+	var index := _next
+	for offset in _pool.size():
+		var slot := (_next + offset) % _pool.size()
+		if not _pool[slot].playing and not _fades.has(_pool[slot]):
+			index = slot
+			break
+	_next = (index + 1) % _pool.size()
+	var p := _pool[index]
+	_kill_fade(p)
+	_shots.erase(p)
+	p.bus = bus
+	p.stream = streams[n]
+	p.volume_db = db
+	p.pitch_scale = pitch
 	p.play()
+	cue_started.emit(n)
 	return p
 
 
-## Свой плеер для долгого звука (мотор, поезд, канатка): громкость и высоту меняет аттракцион.
+func play(n: String, vol_db := 0.0, pitch_var := 0.0, pitch := 1.0) -> AudioStreamPlayer:
+	return _voice(n, vol_db, pitch * (1.0 + randf_range(-pitch_var, pitch_var)), "SFX")
+
+
+## Эти хвосты принадлежат только текущей части катсцены. При пропуске не глушим интерфейс.
+func shot(n: String, db := -6.0, pitch := 1.0) -> void:
+	var p := _voice(n, db, pitch, "Music" if n.begins_with("score_") else "SFX")
+	if p:
+		_shots.append(p)
+
+
+func end_shots(fade := 0.09) -> void:
+	for p in _shots:
+		if p.playing:
+			_fade(p, -70.0, fade, true)
+	_shots.clear()
+
+
 func loop_player(n: String, vol_db := -60.0) -> AudioStreamPlayer:
 	var p := _player("SFX")
-	p.stream = streams.get(n)
+	p.process_mode = Node.PROCESS_MODE_PAUSABLE
+	p.add_to_group("KrokhiWorldAudio")
+	p.stream = streams[n]
 	p.volume_db = vol_db
 	return p
 
 
-func step() -> void:
+## Панорама следует за активной камерой. Для поезда дистанция уже считается
+## от героя, а крупные планы ремонта не должны зависеть от отъезда камеры.
+func emitter(parent: Node3D, key: String, db: float, radius := 0.0) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.process_mode = Node.PROCESS_MODE_PAUSABLE
+	p.add_to_group("KrokhiWorldAudio")
+	p.bus = "SFX"
+	p.stream = streams[key]
+	p.volume_db = db
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	p.attenuation_filter_db = 0.0
+	p.panning_strength = 0.82
+	p.max_distance = radius
+	parent.add_child(p)
+	return p
+
+
+func at_point(parent: Node3D, pos: Vector3, key: String, db: float) -> void:
+	var p := emitter(parent, key, db)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.tree_exiting.connect(p.queue_free, CONNECT_ONE_SHOT)
+	p.play()
+	cue_started.emit(key)
+
+
+func step(surface := "") -> void:
 	var k := randi_range(1, 4)
 	if k == _last_step:
 		k = k % 4 + 1
 	_last_step = k
-	play("step_%d" % k, -13.0, 0.09)
+	play("step%s_%d" % [surface, k], -13.0, 0.04)
 
 
-func play_music(n: String, vol_db := -10.0, fade := 2.5) -> void:
-	if music.stream == streams.get(n) and music.playing:
-		set_music_volume(vol_db, fade)
-		return
-	music.stream = streams.get(n)
-	music.volume_db = -50.0
-	music.play()
-	set_music_volume(vol_db, fade)
+func _kill_fade(p: AudioStreamPlayer) -> void:
+	if _fades.has(p):
+		_fades[p].kill()
+		_fades.erase(p)
 
 
-func set_music_volume(vol_db: float, fade := 1.5) -> void:
-	if _music_tw:
-		_music_tw.kill()
-	_music_tw = create_tween()
-	_music_tw.tween_property(music, "volume_db", vol_db, fade)
+func _fade(p: AudioStreamPlayer, db: float, seconds: float, stop := false) -> void:
+	_kill_fade(p)
+	var tw := create_tween()
+	_fades[p] = tw
+	tw.tween_property(p, "volume_linear", db_to_linear(db), seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		if stop:
+			p.stop()
+		_fades.erase(p))
+
+
+## Два голоса на слой. Разворот перехода возвращает прежний трек с той же позиции.
+func _cross(p: AudioStreamPlayer, key: String, db: float, seconds: float) -> AudioStreamPlayer:
+	var s: AudioStream = streams[key]
+	if p.stream != s and p.playing:
+		if not _tail.has(p.bus):
+			_tail[p.bus] = _player(p.bus)
+		var q: AudioStreamPlayer = _tail[p.bus]
+		_tail[p.bus] = p
+		_fade(p, -70, seconds, true)
+		p = q
+	if p.stream != s or not p.playing:
+		p.stream = s
+		p.volume_db = -70.0
+		p.play()
+	_fade(p, db, seconds)
+	return p
+
+
+func play_music(n: String, vol_db := -10.0, fade := 1.5) -> void:
+	music = _cross(music, n, vol_db, fade)
 
 
 func stop_music(fade := 1.5) -> void:
-	if _music_tw:
-		_music_tw.kill()
-	_music_tw = create_tween()
-	_music_tw.tween_property(music, "volume_db", -60.0, fade)
-	_music_tw.tween_callback(music.stop)
+	_fade(music, -70.0, fade, true)
+	if _tail.has("Score"):
+		_fade(_tail["Score"], -70.0, fade, true)
 
 
-func play_ambience(vol_db := -6.0, fade := 3.0) -> void:
-	ambience.stream = streams.get("ambience_room")
-	ambience.volume_db = -50.0
-	ambience.play()
-	if _amb_tw:
-		_amb_tw.kill()
-	_amb_tw = create_tween()
-	_amb_tw.tween_property(ambience, "volume_db", vol_db, fade)
+func play_ambience(vol_db := -15.0, fade := 1.2, key := "ambience_room") -> void:
+	ambience = _cross(ambience, key, vol_db, fade)
+
+
+func board_mix(id: String) -> void:
+	if _coda.playing:
+		_fade(_coda, -70, 0.28, true)
+		duck("finale", 0.0, 0.35)
+	play_music("music_bench", -20.0 if id == "speaker" else -11.0, 1.15)
+	play_ambience(-16, 1.1, "ambience_pcb")
+
+
+func room_mix() -> void:
+	play_music("music_room", -9.5, 1.2)
+	play_ambience(-18.0, 1.5)
+
+
+func finale() -> void:
+	duck("finale", -22.0, 0.25)
+	_kill_fade(_coda)
+	_coda.stream = streams.score_finale
+	_coda.volume_db = -6.0
+	_coda.play()
+
+
+## При совпадении паузы, реплики и телевизора берём максимальное приглушение.
+func duck(reason: String, db: float, fade := 0.32) -> void:
+	if db >= 0:
+		_ducks.erase(reason)
+	else:
+		_ducks[reason] = db
+	var target := 0.0
+	for amount in _ducks.values():
+		target = minf(target, amount)
+	if _duck_tw:
+		_duck_tw.kill()
+	var i := AudioServer.get_bus_index("Score")
+	_duck_tw = create_tween()
+	_duck_tw.tween_method(func(v: float): AudioServer.set_bus_volume_db(i, v), AudioServer.get_bus_volume_db(i), target, fade)
 
 
 func play_tv(n: String, vol_db := -9.0) -> void:
-	tv.stream = streams.get(n)
-	tv.volume_db = -40.0
+	if _tv_tw:
+		_tv_tw.kill()
+	duck("tv", -14, 0.35)
+	tv.stream = streams[n]
+	tv.volume_db = -50.0
 	tv.play()
-	create_tween().tween_property(tv, "volume_db", vol_db, 1.2)
+	_fade(tv, vol_db, 0.45)
+	_tv_tw = create_tween()
+	_tv_tw.tween_interval(4.25)
+	_tv_tw.tween_callback(stop_tv)
+
+
+func stop_tv() -> void:
+	if _tv_tw:
+		_tv_tw.kill()
+		_tv_tw = null
+	_fade(tv, -70, 0.7, true)
+	duck("tv", 0.0, 0.95)
 
 
 func stop_all() -> void:
+	get_tree().call_group("KrokhiWorldAudio", "stop")
+	for tw in _fades.values():
+		tw.kill()
+	_fades.clear()
+	_shots.clear()
+	_ducks.clear()
+	if _duck_tw:
+		_duck_tw.kill()
+	if _tv_tw:
+		_tv_tw.kill()
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Score"), 0.0)
 	for p in get_children():
 		if p is AudioStreamPlayer:
 			p.stop()

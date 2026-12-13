@@ -15,7 +15,10 @@ func _ready() -> void:
 	Progress.reset(false)
 	Progress.tutorial_done = true
 	super()
-	_audit.call_deferred()
+	if OS.get_cmdline_user_args().has("--faults"):
+		_faults.call_deferred()
+	else:
+		_audit.call_deferred()
 
 
 func _check(ok: bool, msg: String) -> void:
@@ -139,5 +142,50 @@ func _audit() -> void:
 			print("REPAIR round=", round_id + 1, " id=", id, " stars=", Progress.total_stars())
 		_check(Progress.done_count() == 9 and Progress.total_stars() == 27, "Итог за круг")
 	print("REPAIRS finished=", finished, " checks=", checks, " failures=", failures)
+	await Sfx.drain()
+	get_tree().quit(1 if failures else 0)
+
+
+## Дополнительный прогон с -- --faults [--bridge]. Используем те же точки
+## взаимодействия, что и игрок. Проверяем и звук, и возможность исправить ошибку.
+func _act(pos: Vector3) -> void:
+	hero.place(pos + Vector3.UP * 1.2, 0.0)
+	await _frames(2)
+	var action := repair._find_action()
+	_check(action.has("fn"), "Действие у " + str(pos))
+	if action.has("fn"):
+		(action.fn as Callable).call()
+	await _frames(55)
+
+
+func _faults() -> void:
+	var events: Array[String] = []
+	Sfx.cue_started.connect(func(key: String): events.append(key))
+	await _frames(6)
+	dev_room()
+	await _frames(14)
+	current = "garland"
+	dev_device(current, false)
+	await _frames(8)
+	var k: int = repair.st.dead
+	var pos := repair.socket_pos
+	await _act(pos)
+	_check(not events.has("fix_probe") and not events.has("fail"), "На обрыве тестер молчит")
+	await _act(pos)
+	_check(repair.installed == "" and events.has("fix_bin"), "Сгоревший диод выпаян")
+	var wrong := "wire_bridge" if "--bridge" in OS.get_cmdline_user_args() else "led5_blue"
+	await _act(repair.opts[wrong].pos)
+	await _act(repair.test_pos)
+	await _frames(95)
+	_check(events.has("burn" if wrong == "wire_bridge" else "dim"), "Сигнал неисправности")
+	await _act(repair.opts["led5_red"].pos)
+	_check(repair.installed == "led5_red" and repair.mistakes == 1, "Замена после ошибки")
+	_check(repair.st.marks[k].text == "" and repair.st.leds[k] == repair.installed_node, "Состояние места замены")
+	if repair.installed == "led5_red":
+		await _act(repair.test_pos)
+		await _frames(270)
+	_check(Progress.get_stars(current) == 2, "Две звезды после одной ошибки")
+	_check(events.filter(func(key): return key.begins_with("xylo_")).size() == 6, "Шесть вспышек и нот")
+	print("FAULT ", wrong, " checks=", checks, " failures=", failures)
 	await Sfx.drain()
 	get_tree().quit(1 if failures else 0)

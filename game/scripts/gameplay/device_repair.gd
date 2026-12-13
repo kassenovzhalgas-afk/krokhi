@@ -9,6 +9,9 @@ signal finished(fixed: bool, mistakes: int)
 const WORD := {"flashlight": "ФОНАРИК", "nightlight": "НОЧНИК", "lamp": "ЛАМПА", "speaker": "КОЛОНКА",
 	"rc": "МАШИНКА", "console": "ПРИСТАВКА", "garland": "ГИРЛЯНДА", "clock": "БУДИЛЬНИК"}
 const TIER_CAP := ["ЛЁГКАЯ ПОЛОМКА", "СРЕДНЯЯ ПОЛОМКА", "ТРУДНАЯ ПОЛОМКА"]
+# Ксилофон в комнате в до мажоре, музыка внутри приборов на тон выше.
+const DEVICE_TRANSPOSE := 1.122462
+const GARLAND_NOTES := [0, 1, 2, 4, 5, 7]
 const MELODY := [0, 2, 4, 2, 0, 4, 7, -1, 5, 4, 2, 4, 0, -1, 7, 5, 4, 2, 4, 5, 7, -1, 4, -1]
 ## Заголовок стрелочного прибора на проверке.
 const METER := {"flashlight": "Яркость фонарика", "nightlight": "Напряжение батареек",
@@ -52,6 +55,7 @@ var _t := 0.0
 var _hint_cd := 0.0
 var _task_shown := ""
 var _motor: AudioStreamPlayer
+var _motor_tw: Tween
 var _music_on := false
 var _music_vol := -12.0
 var _music_i := 0
@@ -74,6 +78,7 @@ func setup(m: Node, lvl: DeviceLevel, device_id: String) -> void:
 		if _motor.has_meta("on"):
 			_motor.play())
 	add_child(_motor)
+	_motor.add_to_group("KrokhiWorldAudio")
 	lines = {"win": ["Есть! {dev} снова работает. Выбирайся наружу, {hero}!"],
 		"remove_first": ["Сначала убери сломанную деталь — она ещё в гнезде."]}
 	match id:
@@ -251,8 +256,6 @@ func _choose(key: String) -> void:
 	if installed == "burnt":
 		hud.say(lines["remove_first"])
 		return
-	if not _can_choose(key):
-		return
 	busy = true
 	var o: Dictionary = opts[key]
 	hero.velocity = Vector3.ZERO
@@ -277,13 +280,6 @@ func _choose(key: String) -> void:
 	busy = false
 
 
-func _can_choose(_key: String) -> bool:
-	if id == "garland" and installed != "":
-		hud.say(["Сначала найди и выпаяй сгоревший светодиод — подставлять некуда."])
-		return false
-	return true
-
-
 func _remove() -> void:
 	if busy or installed == "":
 		return
@@ -295,7 +291,7 @@ func _remove() -> void:
 	else:
 		hero.velocity = Vector3.ZERO
 		_face(socket_pos)
-		Sfx.play("desolder", -6.0, 0.05)
+		Sfx.play("fix_release", -6.0, 0.04)
 		await get_tree().create_timer(0.2, false).timeout
 	installed = ""
 	installed_node = null
@@ -316,7 +312,7 @@ func _fly(node: Node3D, to: Transform3D, time := 0.7, beam := false) -> void:
 		return
 	var from := node.global_transform
 	var h := 5.0 + from.origin.distance_to(to.origin) * 0.22
-	var b: MeshInstance3D = _beam_new() if beam else null
+	var b: MeshInstance3D = _beam_new(time) if beam else null
 	var tw := create_tween()
 	tw.tween_method(func(t: float):
 		var e := t * t * (3.0 - 2.0 * t)
@@ -334,7 +330,7 @@ func _fly(node: Node3D, to: Transform3D, time := 0.7, beam := false) -> void:
 		tw2.tween_callback(b.queue_free)
 
 
-func _beam_new() -> MeshInstance3D:
+func _beam_new(duration: float) -> MeshInstance3D:
 	var b := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = 0.09
@@ -351,7 +347,11 @@ func _beam_new() -> MeshInstance3D:
 	b.material_override = m
 	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	level.add_child(b)
-	Sfx.play("tp_charge", -20.0, 0.1, 2.2)
+	# Огибающая магнитного поля повторяет дугу полёта, пик точно в её вершине.
+	if duration >= 0.6:
+		Sfx.play("fix_arc", -11.0, 0.0, 0.8 / duration)
+	else:
+		Sfx.play("fix_release", -16.0, 0.0, 1.28)
 	return b
 
 
@@ -373,7 +373,7 @@ func _to_bin(node: Node3D) -> void:
 	tw.tween_property(node, "position:y", bin_pos.y + 2.0, 0.25).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(node, "scale", node.scale * 0.6, 0.25)
 	await tw.finished
-	Sfx.play("clink", -4.0, 0.1, 0.8)
+	Sfx.play("fix_bin", -5.0, 0.03)
 	Fx.sparks(level, bin_pos + Vector3(0, 7.5, 0), 10, 4.0, Color(1.0, 0.7, 0.4))
 	node.queue_free()
 
@@ -394,7 +394,9 @@ func _solder_at(p: Vector3, time: float) -> void:
 	anim.soldering = true
 	await get_tree().create_timer(0.4, false).timeout
 	var smoke := Fx.smoke(level, p + Vector3(0, 0.6, 0))
-	Sfx.play("solder", -4.0, 0.05)
+	# Длина вспышек кратна четверти секунды. Последний треск гаснет вместе с дымом.
+	var heat_time := 0.25 * int(time / 0.25)
+	Sfx.play("solder", -6.0, 0.0, 1.5 / heat_time)
 	var glow := level.omni(p + Vector3(0, 1.0, 0), Color(1.0, 0.55, 0.2), 0.0, 8.0)
 	for i in int(time / 0.25):
 		glow.light_energy = randf_range(0.6, 1.6)
@@ -449,8 +451,10 @@ func _press_test() -> void:
 func _win() -> void:
 	step = steps.size()
 	hud.set_task("Починено! Выбираемся наружу…")
+	_music_on = false
+	if _motor.playing:
+		_motor_on(false)
 	Sfx.play("success", -3.0)
-	Sfx.play("chime_up", -8.0)
 	for k in 3:
 		Fx.sparks(level, sig_look + Vector3(randf_range(-12, 12), 8 + k * 4, randf_range(-6, 6)), 40, 12.0,
 			[Color(1.0, 0.85, 0.4), Color(0.5, 1.0, 0.7), Color(0.6, 0.8, 1.0)][k])
@@ -460,7 +464,6 @@ func _win() -> void:
 	await hud.say(win)
 	hud.skip_all()
 	active = false
-	_music_on = false
 	finished.emit(true, mistakes)
 
 
@@ -482,6 +485,8 @@ func _on_installed(key: String) -> void:
 		"garland":
 			soldered = true
 			st["probed"][st["dead"]] = 0
+			st["leds"][st["dead"]] = installed_node
+			(st["marks"][st["dead"]] as Label3D).text = ""
 		"console", "clock":
 			soldered = true
 	if lines.has("installed_" + key):
@@ -520,9 +525,9 @@ func _update_live(delta: float) -> void:
 			var n: int = MELODY[_music_i % MELODY.size()]
 			_music_i += 1
 			if n >= 0:
-				Sfx.play("xylo_%d" % clampi(n, 0, 7), _music_vol, 0.0)
+				Sfx.play("xylo_%d" % clampi(n, 0, 7), _music_vol, 0.0, DEVICE_TRANSPOSE)
 			if _music_i % 2 == 0:
-				Sfx.play("power_click", _music_vol - 6.0, 0.0, 0.55)
+				Sfx.play("fix_beat", _music_vol - 2.0)
 			if fx.has("party"):
 				for i in (fx["party"] as Array).size():
 					var l := fx["party"][i] as OmniLight3D
@@ -533,21 +538,33 @@ func _update_live(delta: float) -> void:
 			st["clock_acc"] -= 1.0
 			st["secs"] = st.get("secs", 0) + 1
 			_clock_show()
-			Sfx.play("beep", -16.0, 0.0, 1.6)
+			if active and installed != "":
+				# При неисправности частота 10 Гц. Тихие доли между акцентами не забивают речь.
+				var fast: bool = st["clock_rate"] >= 5.0
+				var accent: bool = not fast or st["secs"] % 10 == 0
+				var pitch := 1.0 if st["secs"] % 2 == 0 else 0.88
+				Sfx.play("fix_tick", -9.0 if accent else -19.0, 0.0, pitch)
 
 
 func _motor_on(on: bool, pitch := 1.0, vol := -6.0) -> void:
 	if _motor.stream == null:
 		return
+	if _motor_tw:
+		_motor_tw.kill()
+	_motor_tw = create_tween()
 	if on:
 		_motor.set_meta("on", true)
-		_motor.pitch_scale = pitch
-		_motor.volume_db = vol
 		if not _motor.playing:
+			_motor.pitch_scale = pitch * 0.5
+			_motor.volume_db = -48.0
 			_motor.play()
+		_motor_tw.tween_property(_motor, "volume_db", vol, 0.12)
+		_motor_tw.parallel().tween_property(_motor, "pitch_scale", pitch, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		_motor.remove_meta("on")
-		_motor.stop()
+		_motor_tw.tween_property(_motor, "volume_db", -48.0, 0.22)
+		_motor_tw.parallel().tween_property(_motor, "pitch_scale", 0.5, 0.22)
+		_motor_tw.tween_callback(_motor.stop)
 
 
 func _glow_mat(c: Color, e: float) -> StandardMaterial3D:
@@ -651,7 +668,7 @@ func _test_flashlight() -> bool:
 		"copper":
 			var tw := create_tween()
 			tw.tween_method(_flash_set, 0.0, 1.0, 0.5)
-			Sfx.play("tv_on", -10.0)
+			Sfx.play("fix_beam", -8.0)
 			_meter("свет 100 %", 0, "медь — проводник")
 			await _wait(1.2)
 			return true
@@ -770,7 +787,7 @@ func _flip(k: int) -> void:
 	_face(Vector3(28, 0, b["z"]))
 	var node := b["node"] as Node3D
 	Sfx.play("pickup", -6.0, 0.05)
-	var beam := _beam_new()
+	var beam := _beam_new(0.9)
 	var y0: float = b["yaw"]
 	b["yaw"] = fposmod(y0 + 180.0, 360.0)
 	var p0 := node.position
@@ -782,7 +799,7 @@ func _flip(k: int) -> void:
 	await tw.finished
 	node.position = p0
 	beam.queue_free()
-	Sfx.play("clink", -4.0, 0.06)
+	Sfx.play("fix_battery", -4.0, 0.025)
 	Fx.sparks(level, node.global_position + Vector3(0, 8, 0), 12, 5.0, Color(0.6, 0.85, 1.0))
 	st["flips"] += 1
 	_bat_labels()
@@ -794,7 +811,7 @@ func _test_nightlight() -> bool:
 	await _show(Vector3(18, 26, 6), Vector3(0, 14, -32), 0.8)
 	var v := _volts()
 	if v > 4.0:
-		Sfx.play("tv_on", -10.0)
+		Sfx.play("fix_dome", -6.0)
 		var tw := create_tween()
 		tw.tween_method(func(k: float):
 			level.set_core(fx["led"], Color(0.7, 0.75, 1.0), k * 2.0)
@@ -903,17 +920,17 @@ func _test_lamp() -> bool:
 				"Вынь его. Я положил на полку новый — но подумай, какой нужен на самом деле."])
 		"fuse_15":
 			create_tween().tween_method(_lamp_on, 0.0, 1.0, 0.4)
-			Sfx.play("tv_on", -10.0)
+			Sfx.play("fix_lamp", -9.0)
 			await _wait(1.0)
 			hud.flash(Color(1.0, 0.2, 0.15, 0.5), 0.5)
-			Sfx.play("fail", -4.0)
+			Sfx.play("fix_alarm", -6.0)
 			create_tween().tween_method(_lamp_on, 1.0, 0.0, 0.3)
 			_meter("2 А", 1, "Номинал 15 А в 7,5 раза выше тока лампы")
 			await hud.say(["СТОП! Светит, но это [b]опасно[/b]. Номинал 15 А в 7,5 раза выше тока лампы.",
 				"Если снова будет замыкание, провод раскалится и сгорит [b]раньше[/b] предохранителя. Поставь поменьше."])
 		"fuse_3":
 			create_tween().tween_method(_lamp_on, 0.0, 1.0, 0.8)
-			Sfx.play("tv_on", -9.0)
+			Sfx.play("fix_lamp", -7.0)
 			_meter("2 А", 0, "I = P / U = 24 / 12 = 2 А < 3 А")
 			await _show(Vector3(-10, 30, 26), Vector3(20, 16, -34), 1.8)
 			return true
@@ -975,6 +992,8 @@ func _build_speaker() -> void:
 
 
 func _test_speaker() -> bool:
+	_music_i = 0
+	_music_t = 0.0
 	await _show(Vector3(0, 30, 30), Vector3(0, 20, -20), 0.9)
 	match installed:
 		"jumper_parallel":
@@ -998,7 +1017,7 @@ func _test_speaker() -> bool:
 			_music_on = false
 			st["pump"] = 0.0
 		"jumper_short":
-			Sfx.play("zap", -4.0)
+			Sfx.play("fix_short", -5.0)
 			Fx.sparks(level, Vector3(0, 8, -6), 40, 10.0)
 			var sm := Fx.smoke(level, Vector3(0, 10, -40))
 			get_tree().create_timer(3.0, false).timeout.connect(func(): sm.emitting = false)
@@ -1239,12 +1258,14 @@ func _test_console() -> bool:
 	st["fan"] = 18.0
 	(fx["cpu_led"] as OmniLight3D).light_color = Color(0.3, 1.0, 0.5)
 	(fx["cpu_led"] as OmniLight3D).light_energy = 2.0
-	Sfx.play("tv_on", -9.0)
+	Sfx.play("fix_fan", -10.0)
 	_meter("5 В", 0, formula)
 	var holo := fx["holo"] as Label3D
-	for s in ["КРОХИ OS", "КРОХИ OS  ▶", "ЗАГРУЗКА…", "ИГРАЕМ!"]:
-		holo.text = s
-		Sfx.play("beep", -12.0, 0.0, 1.3)
+	var screens := ["КРОХИ OS", "КРОХИ OS  ▶", "ЗАГРУЗКА…", "ИГРАЕМ!"]
+	var pitches := [0.5, 0.75, 0.84, 1.0]
+	for i in screens.size():
+		holo.text = screens[i]
+		Sfx.play("fix_boot", -8.0, 0.0, pitches[i])
 		await _wait(0.45)
 	return true
 
@@ -1318,7 +1339,7 @@ func _led_glow() -> StandardMaterial3D:
 
 func _led_text(i: int) -> String:
 	if installed != "burnt" and i == st["dead"]:
-		return "Новый светодиод на месте"
+		return "Перемычка на месте" if installed == "wire_bridge" else "Новый светодиод на месте"
 	match int(st["probed"][i]):
 		0:
 			return "Прозвонить светодиод %d" % (i + 1)
@@ -1335,7 +1356,7 @@ func _led_act(i: int) -> void:
 		hero.velocity = Vector3.ZERO
 		var p := Vector3(-30.0 + i * 12.0, 0, -14)
 		_face(p)
-		var beam := _beam_new()
+		var beam := _beam_new(0.35)
 		_beam_set(beam, p + Vector3(0, 6, 0))
 		await _wait(0.35)
 		beam.queue_free()
@@ -1344,8 +1365,10 @@ func _led_act(i: int) -> void:
 		var mk := st["marks"][i] as Label3D
 		mk.text = "✗ обрыв" if bad else "✓"
 		mk.modulate = Color(1.0, 0.4, 0.35) if bad else Color(0.5, 1.0, 0.6)
-		Sfx.play("fail" if bad else "beep", -10.0 if bad else -8.0, 0.0, 1.0 if bad else 1.4)
-		if bad:
+		# При обрыве нет сигнала прозвонки. Это верное наблюдение, а не ошибка игрока.
+		if not bad:
+			Sfx.play("fix_probe", -8.0)
+		else:
 			hud.say(["Вот он! Тестер молчит: внутри [b]обрыв[/b]. Выпаяй его — нажми E ещё раз."])
 		busy = false
 		return
@@ -1379,7 +1402,7 @@ func _test_garland() -> bool:
 		"wire_bridge":
 			for l in fx["glow"]:
 				(l as OmniLight3D).light_energy = 5.0
-			Sfx.play("zap", -4.0)
+			Sfx.play("fix_short", -5.0)
 			await _wait(0.5)
 			Sfx.play("burn", -4.0)
 			Fx.flash(level, Vector3(0, 10, -14), Color(1.0, 0.4, 0.3), 6.0, 50.0, 0.4)
@@ -1392,7 +1415,6 @@ func _test_garland() -> bool:
 			await hud.say(["Ярко… и бах! Без одного светодиода 12 В делятся на пятерых: по [b]2,4 В[/b] — больше нормы.",
 				"Я заменил сгоревшие, а ты поставь вместо перемычки настоящий светодиод на 2 В."])
 		"led5_red":
-			Sfx.play("tv_on", -9.0)
 			_meter("6 × 2 = 12 В", 0, "цепь замкнута")
 			for i in 6:
 				var l := fx["glow"][i] as OmniLight3D
@@ -1402,7 +1424,7 @@ func _test_garland() -> bool:
 				get_tree().create_timer(k * 0.15, false).timeout.connect(func():
 					level.set_core(n, Color(1.0, 0.3, 0.25), 2.0)
 					level.tint_part(n, "dk_led_red", _led_glow())
-					Sfx.play("xylo_%d" % mini(k + 1, 7), -10.0))
+					Sfx.play("xylo_%d" % GARLAND_NOTES[k], -10.0, 0.0, DEVICE_TRANSPOSE))
 			await _wait(1.6)
 			return true
 	return false

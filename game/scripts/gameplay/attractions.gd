@@ -69,8 +69,9 @@ signal _zip_end
 
 # поезд
 var _train_seat := Vector3.ZERO
-var _train_snd: AudioStreamPlayer
+var _train_snd: AudioStreamPlayer3D
 var _whistle_cd := 0.0
+var _train_stopped := false
 
 # машинки
 var cars: Array = []
@@ -82,12 +83,15 @@ var _car_up := Vector3.UP
 var _car_box: CollisionShape3D
 var _car_spin := 0.0
 var _car_t := 0.0
+var _horn_cd := 0.0
+var _bump_cd := 0.0
 var _car_hop := 0.0
 var _engine: AudioStreamPlayer
 var _zoom_before := -1.0
 
 # горка
 var _slide_pts := PackedVector3Array()
+var _slide_snd: AudioStreamPlayer
 
 # телефон
 var phone_ui: PhoneCalc
@@ -119,15 +123,28 @@ var _dom_pitch := 0.0
 var _dom_taps := 0
 var ball: RigidBody3D
 var _kick_cd := 0.0
+var _bounce_cd := 0.0
+var _ball_before := Vector3.ZERO
 
 
-# Плееры моторов присоединены к автозагрузке Sfx и переживают перезагрузку
-# комнаты. Освобождаем их вместе с аттракционами.
+# На время ремонта детская выходит из дерева. Останавливаем звук, но оставляем
+# плееры дочерними узлами — они снова понадобятся после возвращения героя.
 func _exit_tree() -> void:
-	for player in [_exc_snd, _zip_snd, _train_snd, _engine]:
+	for player in [_exc_snd, _zip_snd, _train_snd, _engine, _slide_snd]:
 		if is_instance_valid(player):
 			player.stop()
-			player.queue_free()
+
+
+func _room_player(key: String) -> AudioStreamPlayer:
+	var player := Sfx.loop_player(key)
+	player.reparent(self)
+	return player
+
+
+func _release(player: AudioStreamPlayer, seconds: float) -> void:
+	var fade := create_tween()
+	fade.tween_property(player, "volume_db", -60.0, seconds)
+	fade.tween_callback(player.stop)
 
 
 func setup(w: OpenWorld) -> void:
@@ -298,7 +315,7 @@ func _process(delta: float) -> void:
 		var w1: Node3D = room.dyn["TRAIN_W1"]
 		hero.global_position = w1.global_transform * _train_seat + Vector3.DOWN * HIP
 		_face(w1.global_basis.z)
-		_train_snd.volume_db = lerpf(_train_snd.volume_db, -40.0 if room.train_wait > 0.0 else -13.0, 1.0 - exp(-4.0 * delta))
+	_train_audio(delta)
 	if ride == "car":
 		_car_visual(delta)
 	for c: Dictionary in cars:
@@ -327,15 +344,22 @@ func _physics_process(delta: float) -> void:
 	if not is_inside_tree():
 		return
 	_kick_cd -= delta
+	_bounce_cd -= delta
+	_horn_cd -= delta
+	_bump_cd -= delta
 	_car_t += delta
+	if ball:
+		_ball_before = ball.linear_velocity
 	match ride:
 		"train":
+			if _hopping:
+				return
 			if Input.is_action_just_pressed("interact"):
 				if room.train_wait > 0.3:
 					_train_leave()
 				elif _whistle_cd <= 0.0:
 					_whistle_cd = 1.6
-					Sfx.play("train_whistle", -5.0, 0.03)
+					Sfx.at_point(room, _train_snd.global_position, "train_whistle", -5.0)
 					anim.express("laugh", 1.5)
 			elif Input.is_action_just_pressed("jump"):
 				_train_jump_off()
@@ -344,7 +368,9 @@ func _physics_process(delta: float) -> void:
 			if Input.is_action_just_pressed("interact") and _car_t > 0.4:
 				_car_exit()
 			elif Input.is_action_just_pressed("jump"):
-				Sfx.play("car_horn", -4.0, 0.03)
+				if _horn_cd <= 0.0:
+					_horn_cd = 0.27
+					Sfx.play("car_horn", -6.0, 0.015)
 				_car_hop = 1.0
 				anim.express("laugh", 1.2)
 	if not world.active or world.busy:
@@ -355,8 +381,12 @@ func _physics_process(delta: float) -> void:
 	_update_ball()
 
 
-func _on_landed(_impact: float) -> void:
-	if not is_inside_tree() or ride != "":
+func _on_landed(impact: float) -> void:
+	if not is_inside_tree():
+		return
+	if ride == "car" and impact > 5.0:
+		Sfx.play("toy_bump", clampf(-19.0 + impact * 0.5, -17.0, -6.0), 0.03, 0.88)
+	if ride != "":
 		return
 	if _phone_key >= 0:
 		_phone_press()
@@ -375,7 +405,7 @@ func _setup_excavator() -> void:
 	exc = {"boom": room.dyn["EXC_BOOM"], "stick": room.dyn["EXC_STICK"], "bucket": room.dyn["EXC_BUCKET"],
 		"pivot": room.v(m["boom_pivot"]), "l1": float(m["boom_len"]), "l2": float(m["stick_len"])}
 	_exc_apply(EXC_LOAD)
-	_exc_snd = Sfx.loop_player("hydraulic")
+	_exc_snd = _room_player("hydraulic")
 	_it_exc_up = world.add_interactable(_exc_floor(), "Залезть в ковш — экскаватор поднимет на стол", _exc_up, 8.0,
 		{"ok": func() -> bool: return not _exc_busy and ride == "", "h": 6.0})
 	world.add_interactable(EXC_DESK, "Спуститься на экскаваторе", _exc_down, 7.0,
@@ -407,19 +437,25 @@ func _exc_floor() -> Vector3:
 
 func _exc_go(pts: Array, times: Array) -> void:
 	_exc_snd.volume_db = -40.0
-	_exc_snd.pitch_scale = 1.0
+	_exc_snd.pitch_scale = 0.73
 	_exc_snd.play()
-	var fade := create_tween()
-	fade.tween_property(_exc_snd, "volume_db", -11.0, 0.3)
 	var tw := create_tween()
 	for i in pts.size():
 		var from: Vector3 = _exc_v if i == 0 else pts[i - 1]
-		tw.tween_method(_exc_apply, from, pts[i], float(times[i])).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		# Скорость механизма — производная синусоидального движения ковша.
+		var duration := float(times[i])
+		tw.tween_method(_exc_apply, from, pts[i], duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.parallel().tween_method(_exc_sound, 0.0, 1.0, duration)
 	await tw.finished
-	var out := create_tween()
-	out.tween_property(_exc_snd, "volume_db", -50.0, 0.35)
-	out.tween_callback(_exc_snd.stop)
-	Sfx.play("clink", -14.0, 0.1, 0.6)
+	_release(_exc_snd, 0.17)
+	if world.active:
+		Sfx.play("clink", -14.0, 0.05, 0.6)
+
+
+func _exc_sound(phase: float) -> void:
+	var speed := sin(phase * PI)
+	_exc_snd.pitch_scale = 0.73 + 0.46 * speed
+	_exc_snd.volume_db = (-22.0 if ride == "exc" else -30.0) + 11.0 * speed
 
 
 func _exc_up() -> void:
@@ -483,7 +519,7 @@ func _setup_zip(id: String, rest_x: float, dir: float) -> void:
 	z["it"] = world.add_interactable(_zip_handle(z), "Схватиться за канатку", _zip_go.bind(id), 7.5,
 		{"ok": func() -> bool: return ride == "" and not z["busy"], "h": 9.0})
 	if _zip_snd == null:
-		_zip_snd = Sfx.loop_player("zip_whirr")
+		_zip_snd = _room_player("zip_whirr")
 
 
 func _path_at(pts: PackedVector3Array, acc: PackedFloat32Array, s: float) -> Array:
@@ -531,7 +567,7 @@ func _zip_go(id: String) -> void:
 	# стопор в конце троса: ролик отскакивает, кроха отпускает руки
 	_zip_cur = ""
 	Sfx.play("clink", -6.0, 0.05, 0.7)
-	_zip_snd.stop()
+	_release(_zip_snd, 0.12)
 	rig.shake(0.2, 0.2)
 	if _zoom_before > 0.0:
 		rig._zoom_target = _zoom_before
@@ -588,12 +624,40 @@ func _setup_train() -> void:
 	loco.add_child(lamp)
 	lamp.position = Vector3(0.0, 4.6, 8.2)
 	lamp.rotation = Vector3(-0.12, PI, 0.0)
-	_train_snd = Sfx.loop_player("train_chug")
+	_train_snd = Sfx.emitter(loco, "train_chug", -60.0)
 	var st := room.mark_pos("station")
 	world.add_interactable(st, "Сесть в поезд", _train_board, 24.0,
 		{"ok": func() -> bool: return ride == "" and room.train_wait > 0.8, "h": 4.0})
 	world.add_interactable(st, "Поезд скоро приедет — жди на станции", func(): pass, 24.0,
 		{"ok": func() -> bool: return ride == "" and room.train_wait <= 0.8, "h": 4.0, "key": "!"})
+
+
+## Один и тот же стук колёс слышен и мимоходом, и из вагона.
+## Вне зоны слышимости не держим активный голос.
+func _train_audio(delta: float) -> void:
+	if not _train_snd:
+		return
+	var aboard := ride == "train"
+	var stopped := room.train_wait > 0.0
+	var gain := -60.0
+	if world.active and not world.busy and room.train_running:
+		var loco: Node3D = room.dyn["TRAIN_LOCO"]
+		var distance := hero.global_position.distance_to(loco.global_position)
+		var near := 1.0 - smoothstep(10.0, 56.0, distance)
+		if aboard or near > 0.01:
+			gain = -13.0 if aboard else -19.0 + linear_to_db(near)
+			if stopped and not _train_stopped:
+				Sfx.at_point(room, loco.global_position, "train_brake", gain + 3.0)
+	_train_stopped = stopped
+	if stopped:
+		gain = -60.0
+	if gain > -56.0 and not _train_snd.playing:
+		_train_snd.volume_db = -60.0
+		_train_snd.play()
+	if _train_snd.playing:
+		_train_snd.volume_db = lerpf(_train_snd.volume_db, gain, 1.0 - exp(-8.0 * delta))
+		if gain <= -56.0 and _train_snd.volume_db <= -55.0:
+			_train_snd.stop()
 
 
 func _train_board() -> void:
@@ -604,16 +668,14 @@ func _train_board() -> void:
 	await _hop(w1.global_transform * _train_seat + Vector3.DOWN * HIP, 0.5, 4.0)
 	hero.ride_pose = "sit"
 	anim.express("laugh", 3.0)
-	Sfx.play("train_whistle", -6.0)
-	_train_snd.volume_db = -40.0
-	_train_snd.play()
+	Sfx.at_point(room, _train_snd.global_position, "train_whistle", -6.0)
+	_whistle_cd = 1.6
 	_say_once("train", ["Ту-ту! Поезд «Кроховка — Тумбочка». На станции выйдешь по [b]E[/b], спрыгнуть — пробел."])
 
 
 func _train_leave() -> void:
 	var p := hero.global_position
 	var to := Vector3(clampf(p.x, -12.0, 27.0), 3.45, -49.0)
-	_train_snd.stop()
 	ride = "train_out"
 	hero.ride_pose = ""
 	await _hop(to, 0.45, 3.0)
@@ -628,7 +690,6 @@ func _train_jump_off() -> void:
 	if g == null:
 		hud.say(["Тут не спрыгнуть — тоннель! Подожди немного."])
 		return
-	_train_snd.stop()
 	ride = "train_out"
 	hero.ride_pose = ""
 	var to: Vector3 = g + Vector3.UP * 0.05
@@ -656,7 +717,7 @@ func _setup_cars() -> void:
 		var name_: String = {"SPORT": "гоночную", "BUGGY": "багги", "RETRO": "ретро-машинку"}.get(str(m.get("kind", "")), "машинку")
 		c["it"] = world.add_interactable(node.global_position, "Сесть в %s" % name_, _car_enter.bind(cars.size() - 1), 7.5,
 			{"ok": func() -> bool: return ride == "", "h": 6.0})
-	_engine = Sfx.loop_player("car_engine")
+	_engine = _room_player("car_engine")
 
 
 func _car_basis() -> Basis:
@@ -696,7 +757,8 @@ func _car_enter(i: int) -> void:
 	_car_box.shape = bx
 	hero.add_child(_car_box)
 	_car_box.transform = Transform3D(_car_basis(), _car_basis() * Vector3(0.0, 3.1, 0.0))
-	_engine.volume_db = -30.0
+	_engine.pitch_scale = 0.62
+	_engine.volume_db = -40.0
 	_engine.play()
 	Sfx.play("power_click", -8.0)
 	_zoom_before = rig._zoom_target
@@ -723,8 +785,11 @@ func _car_physics(delta: float) -> void:
 	if hero.is_on_wall() and absf(_car_speed) > 10.0:
 		var along := hero.get_real_velocity().dot(fwd)
 		if absf(_car_speed) - absf(along) > 9.0:
+			if _bump_cd <= 0.0:
+				var loss := absf(_car_speed) - absf(along)
+				Sfx.play("toy_bump", clampf(-15.0 + loss * 0.33, -12.0, -4.0), 0.04)
+				_bump_cd = 0.58
 			_car_speed = along * 0.25
-			Sfx.play("land", -2.0, 0.1, 0.7)
 			rig.shake(0.3, 0.25)
 			Fx.sparks(self, hero.global_position + fwd * 5.0 + Vector3.UP * 2.0, 24, 7.0)
 			anim.express("surprised", 0.8)
@@ -759,7 +824,7 @@ func _car_visual(delta: float) -> void:
 		var r: Transform3D = rest[i]
 		var steer := _car_steer * 0.45 if i < 2 else 0.0
 		(wheels[i] as Node3D).transform = Transform3D(Basis(Vector3.UP, steer) * Basis(Vector3.RIGHT, _car_spin) * r.basis, r.origin)
-	_engine.pitch_scale = 0.55 + k * 1.15
+	_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.62 + k, 1.0 - exp(-8.0 * delta))
 	_engine.volume_db = lerpf(_engine.volume_db, -19.0 + k * 9.0, 1.0 - exp(-6.0 * delta))
 	if _mouse_idle > 0.9 and absf(_car_speed) > 4.0:
 		rig.yaw = lerp_angle(rig.yaw, _car_yaw + PI, 1.0 - exp(-2.2 * delta))
@@ -776,7 +841,7 @@ func _car_exit() -> void:
 	if _car_box:
 		_car_box.queue_free()
 		_car_box = null
-	_engine.stop()
+	_release(_engine, 0.19)
 	if _zoom_before > 0.0:
 		rig._zoom_target = _zoom_before
 	# машинка встаёт на колёса ровно
@@ -855,6 +920,8 @@ func _setup_slide() -> void:
 	_slide_pts = room.path_points("slide")
 	if _slide_pts.size() < 2:
 		return
+	_slide_snd = _room_player("slide_glide")
+	_slide_snd.volume_db = -7.0
 	world.add_interactable(_slide_pts[0], "Скатиться с горки", _slide_go, 7.0, {"ok": func() -> bool: return ride == "", "h": 4.0})
 
 
@@ -879,7 +946,7 @@ func _slide_go() -> void:
 	await _hop(pts[0], 0.35, 1.5)
 	hero.ride_pose = "sit"
 	anim.express("laugh", 4.0)
-	Sfx.play("throw", -4.0, 0.0, 0.7)
+	_slide_snd.play()
 	var tw := create_tween()
 	tw.tween_method(func(k: float):
 		var a := _path_at(pts, acc, total * k)
@@ -959,8 +1026,6 @@ func _phone_press() -> void:
 	if _phone_key < 0:
 		return
 	phone_ui.press(_phone_key)
-	Sfx.play("key_click", -4.0, 0.05, 1.3)
-	Sfx.play("beep", -20.0, 0.0, 0.8 + _phone_key * 0.03)
 
 
 # ================================================================== компьютер и клавиатура
@@ -1086,8 +1151,6 @@ func _btn_press() -> void:
 	lt.tween_property(_pc_light, "light_energy", 1.6 if pc_on else 0.0, 1.2)
 	if pc_on:
 		pc_ui.power_on()
-		Sfx.play("tv_on", -8.0)
-		get_tree().create_timer(0.5).timeout.connect(func(): Sfx.play("pc_boot", -6.0))
 		anim.express("laugh", 1.5)
 		_say_once("pc", ["Компьютер ожил! Прыгай по огромным буквам — или подойди к клавиатуре и садись печатать."])
 	else:
@@ -1360,6 +1423,9 @@ func _setup_ball() -> void:
 	ball.linear_damp = 0.35
 	ball.angular_damp = 0.8
 	ball.continuous_cd = true
+	ball.max_contacts_reported = 4
+	ball.contact_monitor = true
+	ball.body_entered.connect(_ball_hit)
 	var cs := CollisionShape3D.new()
 	var sp := SphereShape3D.new()
 	sp.radius = float(m.get("r", 6.0))
@@ -1368,6 +1434,21 @@ func _setup_ball() -> void:
 	add_child(ball)
 	ball.global_position = n.global_position
 	n.reparent(ball, true)
+
+
+func _ball_hit(_body: Node) -> void:
+	# При повторном входе детской в дерево сигнал может прийти раньше, чем
+	# родитель и мяч вернутся в физический мир.
+	if not ball.is_inside_tree() or not world.active or world.busy or _bounce_cd > 0.0:
+		return
+	# Изменение импульса отличает отскок от спокойного качения по доскам.
+	var impact := ball.linear_velocity.distance_to(_ball_before)
+	var distance := ball.global_position.distance_to(hero.global_position)
+	if impact < 6.0 or distance > 60.0:
+		return
+	_bounce_cd = 0.13
+	var gain := clampf(-20.0 + impact * 0.43, -18.0, -7.0)
+	Sfx.play("ball_bounce", gain - distance * 0.29, 0.04, 1.07)
 
 
 func _update_ball() -> void:
@@ -1390,7 +1471,8 @@ func _update_ball() -> void:
 	ball.linear_velocity = dir * power + Vector3.UP * (6.0 + power * 0.35)
 	ball.angular_velocity = Vector3(dir.z, 0.0, -dir.x) * power * 0.3
 	_kick_cd = 0.45
-	Sfx.play("ball_kick", -3.0, 0.08)
+	_bounce_cd = 0.12
+	Sfx.play("ball_kick", clampf(-13.0 + power * 0.3, -10.0, -4.0), 0.035)
 	anim.express("laugh", 1.2)
 
 

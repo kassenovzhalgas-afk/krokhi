@@ -170,9 +170,8 @@ func setup(m: Node) -> void:
 ## Главное меню: камера медленно плывёт над платой, играет колыбельная.
 ## fly — плавно прилететь к виду меню (возврат с экрана выбора героя), а не прыгнуть.
 func menu_idle(fly := false) -> void:
-	Sfx.play_music("music_lullaby", -11.0, 3.0)
-	if not fly:
-		Sfx.play_ambience(-8.0, 3.0)
+	Sfx.play_music("music_lullaby", -7.5, 1.3)
+	Sfx.play_ambience(-18.0, 1.3)
 	var a := [Vector3(1.5, 3.6, 47.5), Vector3(-1.5, 2.2, 62.0)]
 	var b := [Vector3(-0.5, 3.2, 50.0), Vector3(-2.0, 2.1, 62.0)]
 	if fly:
@@ -254,9 +253,7 @@ func _intro() -> void:
 	await get_tree().process_frame
 	# крышка пульта закрыта: начинаем сразу внутри цеха, общий план из-под потолка
 	rig.cutscene(Vector3(8, 18, 118), Vector3(0, 1, 20), 0.0)
-	Sfx.play_music("music_lullaby", -11.0, 4.0)
-	if not Sfx.ambience.playing:
-		Sfx.play_ambience(-8.0, 3.0)
+	Sfx.board_mix("remote")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.fade_to(0.0, 2.0)
 	hud.show_title(2.4, "КРОХИ  ·  ЛЁГКАЯ ПОЛОМКА", "ПУЛЬТ", "Почини пульт изнутри — паяльником и законом Ома")
@@ -675,7 +672,7 @@ func _burn(I: float, formula: String) -> void:
 	await _led_cam()
 	_set_power(1.6, Color(1.0, 0.35, 0.15))
 	hud.show_current("%s мА" % _ma(I), 1, formula)
-	Sfx.play("dim", -10.0, 0.0, 2.2)
+	Sfx.play("fix_beam", -9.0, 0.0, 1.1)
 	var tw := create_tween()
 	tw.tween_method(_led, 0.0, 70.0, 0.8).set_ease(Tween.EASE_IN)
 	var fl := OmniLight3D.new()
@@ -787,7 +784,7 @@ func _lines_hero(lines: Array) -> Array:
 func _turn_tv_on() -> void:
 	tv_on = true
 	Sfx.play("tv_on", -4.0)
-	Sfx.set_music_volume(-26.0, 1.0)
+	Sfx.duck("tv", -14.0, 0.55)
 	get_tree().create_timer(0.6, false).timeout.connect(func(): Sfx.play_tv("cartoon", -8.0))
 	var tv := MaterialLibrary.get_material("tv_screen") as ShaderMaterial
 	var tw := create_tween()

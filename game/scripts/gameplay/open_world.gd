@@ -57,6 +57,8 @@ var _locked_cd := 0.0
 var _menu := false
 var _lid_tweens := {}
 var _board_hint := false
+var _clock_tick: AudioStreamPlayer3D
+var _clock_second := -1
 
 
 func setup(m: Node) -> void:
@@ -91,6 +93,8 @@ func setup(m: Node) -> void:
 	room.add_child(hover)
 	hover.setup(self)
 	hover.mounted.connect(_on_board_mounted)
+	_clock_tick = Sfx.emitter(room, "fix_tick", -11.0, 48.0)
+	_clock_tick.global_position = room.v(dev_mark("clock")["top"])
 	_tag_hero()
 	Game.hero_changed.connect(func(): _tag_hero.call_deferred())
 	for id in TaskDefs.ids():
@@ -109,9 +113,8 @@ func menu_idle(fly := false) -> void:
 	_menu = true
 	active = false
 	hud.set_mode("room")
-	Sfx.play_music("music_lullaby", -11.0, 3.0)
-	if not fly:
-		Sfx.play_ambience(-8.0, 3.0)
+	Sfx.play_music("music_lullaby", -7.5, 1.3)
+	Sfx.play_ambience(-18.0, 1.3)
 	var shots := [
 		[Vector3(150, 150, 130), Vector3(-20, 40, -40), Vector3(110, 120, 140), Vector3(-40, 50, -30)],
 		[Vector3(-40, 18, 130), Vector3(-30, 8, 80), Vector3(-6, 14, 128), Vector3(-28, 6, 82)],
@@ -256,6 +259,13 @@ func _physics_process(delta: float) -> void:
 	_locked_cd -= delta
 	if not active:
 		return
+	# Двоеточие на ЖК-дисплее и тихий тик используют одни и те же часы.
+	if not busy and room.fixed.get("clock", false):
+		var second := floori(room._t)
+		if _clock_second != second:
+			_clock_second = second
+			if hero.global_position.distance_squared_to(_clock_tick.global_position) < 48.0 * 48.0:
+				_clock_tick.play()
 	if attractions.ride != "":
 		return
 	if busy or map.is_open or stars.is_open or main.menu.is_open() or rig.is_cutscene():
@@ -531,6 +541,7 @@ func finish_repair(id: String, mistakes: int, secs: float) -> void:
 	elif ut == 2:
 		await hud.say(_lines("tier_2"))
 	elif Progress.done_count() == TaskDefs.LIST.size() and not was_done:
+		Sfx.finale()
 		await hud.say(_lines("all_done"))
 	_update_task(true)
 
@@ -560,8 +571,8 @@ func _celebrate(id: String) -> void:
 		await get_tree().create_timer(0.7, false).timeout
 		room.set_fixed(id, true)
 		Sfx.play("tv_on", -4.0)
-		Sfx.set_music_volume(-26.0, 1.0)
-		get_tree().create_timer(0.6, false).timeout.connect(func(): Sfx.play_tv("cartoon", -11.0))
+		Sfx.duck("tv", -14.0, 0.55)
+		create_tween().tween_callback(func(): Sfx.play_tv("cartoon", -8.0)).set_delay(0.6)
 		var cam2 := tv + Vector3(24, -10, -88)
 		await rig.cutscene(cam2, tv + Vector3(0, -3, 0), 1.6, cam2.distance_to(tv))
 		await get_tree().create_timer(1.4, false).timeout
@@ -574,10 +585,12 @@ func _celebrate(id: String) -> void:
 		await rig.cutscene(cam, look, 1.1, cam.distance_to(look))
 		room.set_fixed(id, true)
 		Sfx.play("power_click", -4.0)
-		Sfx.play("chime_up", -6.0)
+		Sfx.at_point(room, top, "revive_" + id, -4.0)
 		Fx.sparks(room, top, 34, 8.0, Color(0.6, 1.0, 0.7))
 		Fx.flash(room, top, Color(0.7, 1.0, 0.8), 3.0, 30.0, 0.8)
 		await rig.cutscene(cam + side * h * 0.9 - away * h * 0.4, look, 2.4, cam.distance_to(look))
+	if id == "remote":
+		Sfx.stop_tv()
 	# обратно за спину крохи
 	await rig.cutscene_release(0.9)
 	hero.input_enabled = true

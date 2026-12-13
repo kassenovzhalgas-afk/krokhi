@@ -17,6 +17,7 @@ var _glitch := 0.0
 var _toast := 0.0
 var _win := 0.0
 var _sky: GradientTexture2D
+var _startup: AudioStreamPlayer
 var _stars: Array = []
 
 
@@ -40,9 +41,16 @@ func power_on() -> void:
 	if state == "off":
 		state = "boot"
 		_st = 0.0
+		_startup = Sfx.play("pc_boot", -8.0)
 
 
 func power_off() -> void:
+	# Пул Sfx к этому моменту уже мог отдать плеер другому звуку.
+	if is_instance_valid(_startup) and _startup.stream == Sfx.streams.get("pc_boot"):
+		_startup.stop()
+	_startup = null
+	if state != "off":
+		Sfx.play("fix_pc_off", -9.0)
 	state = "off"
 	_st = 0.0
 

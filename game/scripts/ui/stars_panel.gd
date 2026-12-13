@@ -135,7 +135,7 @@ func open(id: String, got: Array, mistakes: int, secs: float, res: Dictionary) -
 	unlock_box.modulate.a = 0.0
 	btn.modulate.a = 0.0
 	btn.disabled = true
-	Sfx.play("success", -4.0)
+	Sfx.play("award", -6.0)
 	# Одна временная шкала. При пропуске не остаётся отложенных звуков или фокуса.
 	_reveal = create_tween().set_parallel(true)
 	_reveal.tween_property(root, "modulate:a", 1.0, 0.25)
@@ -147,7 +147,8 @@ func open(id: String, got: Array, mistakes: int, secs: float, res: Dictionary) -
 		_reveal.tween_property(crit_box.get_child(i), "modulate:a", 1.0, 0.24).set_delay(at)
 	if record.visible:
 		_reveal.tween_property(record, "modulate:a", 1.0, 0.3).set_delay(1.68)
-		_reveal.tween_callback(func(): Sfx.play("chime_up", -6.0)).set_delay(1.68)
+		if not unlock_box.visible:
+			_reveal.tween_callback(func(): Sfx.play("chime_up", -7.0)).set_delay(1.68)
 	if unlock_box.visible:
 		_reveal.tween_property(unlock_box, "modulate:a", 1.0, 0.32).set_delay(1.96)
 		_reveal.tween_callback(func(): Sfx.play("unlock", -3.0)).set_delay(1.96)
@@ -161,7 +162,7 @@ func _set_star(x: float, i: int) -> void:
 
 func _ping(i: int) -> void:
 	if stars_ctl.got[i]:
-		Sfx.play("star", -4.0, 0.0, 1.0 + i * 0.12)
+		Sfx.play("star", -4.0, 0.0, [1.0, 1.259921, 1.498307][i])
 		UiFx.burst(root, stars_ctl.global_position + stars_ctl.star_center(i), Color(1.0, 0.8, 0.3), 30)
 	else:
 		Sfx.play("ui_back", -10.0)

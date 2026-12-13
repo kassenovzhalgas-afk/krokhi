@@ -24,12 +24,10 @@ const walk = (dir, ext, skip = []) => {
 const lines = (files) => files.reduce((n, f) => n + readFileSync(f, 'utf8').split('\n').length, 0);
 const gd = walk(GAME, '.gd', ['tools', 'addons']);
 const py = walk(ART, '.py');
-const audioSrc = readFileSync(join(ART, 'build_audio.py'), 'utf8');
-const synth = new Set([...audioSrc.matchAll(/write\(\s*["']([\w-]+)["']/g)].map((m) => m[1]));
-const wavs = readdirSync(join(GAME, 'assets', 'audio')).filter((f) => f.endsWith('.wav')).map((f) => f.slice(0, -4));
+const audioFiles = readdirSync(join(GAME, 'assets', 'audio')).filter((f) => /\.(wav|ogg)$/.test(f));
 const STATS = {
   gdLines: lines(gd), gdFiles: gd.length, gens: py.length, pyLines: lines(py),
-  sounds: wavs.filter((n) => synth.has(n) || /^(step|xylo)_\d+$/.test(n)).length,
+  sounds: audioFiles.length,
   shaders: walk(GAME, '.gdshader').length, tests: pitch.stats.tests,
 };
 STATS.gdK = Math.round(STATS.gdLines / 1000);

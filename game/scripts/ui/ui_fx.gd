@@ -169,7 +169,7 @@ class StickerButton extends Button:
 		_fit()
 		focus_entered.connect(func():
 			_wig = 1.0
-			Sfx.play("ui_select", -20.0, 0.05, 1.5))
+			Sfx.hover())
 		mouse_entered.connect(func():
 			if not has_focus():
 				grab_focus())

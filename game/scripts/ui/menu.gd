@@ -352,11 +352,11 @@ func set_paused(on: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_fill_pause()
 		show_page("pause")
-		Sfx.set_music_volume(-20.0, 0.3)
+		Sfx.duck("pause", -9.0, 0.3)
 	else:
 		hide_all()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		Sfx.set_music_volume(-11.0, 0.6)
+		Sfx.duck("pause", 0.0, 0.6)
 
 
 func _fill_pause() -> void:

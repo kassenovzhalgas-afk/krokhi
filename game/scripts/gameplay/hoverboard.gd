@@ -283,6 +283,7 @@ var _zoom_before := -1.0
 var _hum: AudioStreamPlayer
 var _was_floor := true
 var _bump_cd := 0.0
+var _boost_cd := 0.0
 var _anchor := Vector3.ZERO     ## где стоит доска (после спрыгивания она остаётся на месте)
 
 
@@ -297,7 +298,6 @@ static func _sh(key: String, code: String) -> Shader:
 func _exit_tree() -> void:
 	if is_instance_valid(_hum):
 		_hum.stop()
-		_hum.queue_free()
 
 
 func setup(w: OpenWorld) -> void:
@@ -312,6 +312,8 @@ func setup(w: OpenWorld) -> void:
 	_apply_tint()
 	Game.hero_changed.connect(_apply_tint)
 	_hum = Sfx.loop_player("hover_hum")
+	# Комната временно выходит из дерева на время ремонта, а затем возвращается.
+	_hum.reparent(self)
 	hero.landed.connect(_on_landed)
 
 
@@ -713,7 +715,9 @@ func mount() -> void:
 	_holo.set_shader_parameter("power", 1.6)
 	_lift = 0.0
 	_scale = 0.05
-	Sfx.play("hover_on", -3.0, 0.03)
+	_was_boost = false
+	_boost_cd = 0.0
+	Sfx.play("hover_on", -4.0)
 	_hum.volume_db = -40.0
 	_hum.pitch_scale = 0.6
 	_hum.play()
@@ -760,8 +764,10 @@ func dismount(fast := false) -> void:
 	if _zoom_before > 0.0:
 		rig._zoom_target = _zoom_before
 	hud.set_riding(false)
-	_hum.stop()
-	Sfx.play("hover_off", -4.0, 0.03)
+	var release := create_tween()
+	release.tween_property(_hum, "volume_db", -60.0, 0.14)
+	release.tween_callback(_hum.stop)
+	Sfx.play("hover_off", -10.0 if fast else -5.0)
 	_set_fx(false)
 	_spray.emitting = false
 	var at := board.global_position
@@ -789,6 +795,7 @@ func dismount(fast := false) -> void:
 
 func _physics_process(delta: float) -> void:
 	_bump_cd -= delta
+	_boost_cd -= delta
 	if not is_inside_tree():
 		return
 	if not active:
@@ -827,7 +834,7 @@ func _physics_process(delta: float) -> void:
 	if allow and Input.is_action_just_pressed("jump") and on_floor:
 		hero.drive_jump = JUMP
 		_pitch_v += 5.5                         # олли: нос вверх
-		Sfx.play("hover_boost", -12.0, 0.05, 1.5)
+		Sfx.play("hover_jump", -8.0, 0.025)
 		_burst_ring(0.45)
 	# куда смотрит доска: по скорости, а на месте — по вводу
 	var want := _yaw
@@ -881,14 +888,14 @@ func _on_landed(impact: float) -> void:
 		_pulse = 0.001
 		rig.shake(clampf(impact * 0.006, 0.03, 0.14), 0.22)
 		_burst(_ground + Vector3.UP * 0.15, int(clampf(impact * 1.5, 10, 40)), 5.0, 0.4)
-		Sfx.play("land", clampf(-18.0 + impact * 0.5, -18.0, -6.0), 0.08, 0.8)
+		Sfx.play("land" + hero.step_surface(), clampf(-18.0 + impact * 0.5, -18.0, -6.0), 0.04, 0.8)
 		_pitch_v -= impact * 0.12
 
 
 func _bump(lost: float) -> void:
 	_bump_cd = 0.35
 	var fwd := Vector3(sin(_yaw), 0.0, cos(_yaw))
-	Sfx.play("land", -3.0, 0.1, 0.7)
+	Sfx.play("toy_bump", clampf(-13.0 + lost * 0.21, -11.0, -4.0), 0.035)
 	Sfx.play("zap", -14.0, 0.1)
 	rig.shake(clampf(lost * 0.01, 0.1, 0.35), 0.25)
 	_burst(hero.global_position + fwd * 1.3 + Vector3.UP * 0.9, 34, 8.0, 0.3)
@@ -897,7 +904,9 @@ func _bump(lost: float) -> void:
 
 
 func _boost_start() -> void:
-	Sfx.play("hover_boost", -4.0, 0.04)
+	if _boost_cd <= 0.0:
+		_boost_cd = 0.43
+		Sfx.play("hover_boost", -6.0, 0.025)
 	rig.shake(0.08, 0.3)
 	var ring := MeshInstance3D.new()
 	var pm := QuadMesh.new()
@@ -1060,8 +1069,12 @@ func _process(delta: float) -> void:
 			var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 			if absf(inp.x) < 0.3 and inp.y < -0.3:
 				rig.yaw = lerp_angle(rig.yaw, _yaw + PI, 1.0 - exp(-1.2 * delta))
-		_hum.pitch_scale = lerpf(_hum.pitch_scale, 0.8 + k * 0.55 + _boost * 0.35, 1.0 - exp(-5.0 * delta))
-		_hum.volume_db = lerpf(_hum.volume_db, -17.0 + k * 5.0 + _boost * 3.0, 1.0 - exp(-4.0 * delta))
+	if active:
+		# При прыжке уменьшается отражённый от пола гул подушки.
+		var drive := 0.76 + k * 0.49 + _boost * 0.28
+		var gain := -21.0 + k * 5.4 + _boost * 2.2 + power * 2.3
+		_hum.pitch_scale = lerpf(_hum.pitch_scale, drive, 1.0 - exp(-6.0 * delta))
+		_hum.volume_db = lerpf(_hum.volume_db, gain, 1.0 - exp(-5.0 * delta))
 	_update_trails(delta, k)
 
 

@@ -13,6 +13,8 @@ const KEYS := [
 	["1", "2", "3", "+"],
 	["0", "", ",", "="],
 ]
+# Цифры идут по пентатонике ре мажора. Опорный звук F♯5 (MIDI 78).
+const DIGIT_NOTES := [62, 64, 66, 69, 71, 74, 76, 78, 81, 83]
 const GRID_TOP := 292.0
 const PAD := 14.0
 const C_FUNC := Color(0.66, 0.66, 0.72)
@@ -69,7 +71,18 @@ func press(i: int) -> void:
 		return
 	_flash[i] = 0.3
 	_bump = 1.0
-	_key(_labels[i])
+	var key := _labels[i]
+	_key(key)
+	# Звук деления на ноль уже даёт error_shown.
+	if not _err:
+		match key:
+			"=": Sfx.play("fix_result", -7.0)
+			"C": Sfx.play("fix_clear", -8.0)
+			"+", "−", "×", "÷", "%", "±":
+				Sfx.play("fix_tap", -7.0, 0.0, 1.1892)
+			_:
+				var note: int = DIGIT_NOTES[int(key)] if key.is_valid_int() else 74
+				Sfx.play("fix_tap", -7.0, 0.0, pow(2.0, (note - 78) / 12.0))
 	queue_redraw()
 
 

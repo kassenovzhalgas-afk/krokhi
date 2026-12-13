@@ -168,6 +168,29 @@ func _drive(delta: float) -> void:
 	_was_on_floor = now_floor
 
 
+## Имена коллайдеров сохраняются из playroom.glb. При движении по горизонтали
+## пол удерживает floor_snap, и в списке скользящих столкновений пола может не быть.
+## Проверяем опору только при касании стопы, а не каждый кадр.
+func step_surface() -> String:
+	var ray := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * foot_radius,
+		global_position + Vector3.DOWN * (floor_snap_length + foot_radius),
+		collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var body := hit.get("collider") as Node
+	if not body:
+		return ""
+	var label := String(body.name).to_lower().get_slice("_", 0)
+	match label:
+		"rug", "road", "blanket", "bear", "pillow", "cushion", "bed":
+			return "_felt"
+		"floor", "desk", "chair", "nightstand", "bs", "ts", "platform", "block", "ramp", "spool", "toybox", "sill", "ruler", "track", "drawing":
+			return ""
+		_:
+			# Пластиковые игрушки и внутренности приборов.
+			return "_shell"
+
+
 func horizontal_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length()
 

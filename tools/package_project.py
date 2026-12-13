@@ -21,7 +21,7 @@ def project_files():
             raise ValueError(name)
         if src.suffix.lower() not in {
             '.cfg', '.gd', '.gdshader', '.glb', '.godot', '.import', '.json',
-            '.png', '.svg', '.tscn', '.ttf', '.txt', '.uid', '.wav', '.woff2',
+            '.png', '.svg', '.tscn', '.ttf', '.txt', '.uid', '.wav', '.ogg', '.woff2',
         }:
             raise ValueError(name)
         yield dst.as_posix(), src
