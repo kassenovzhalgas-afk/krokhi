@@ -102,11 +102,21 @@ func load_progress() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(PATH) != OK:
 		return
-	stars = cf.get_value("p", "stars", {})
-	best_goals = cf.get_value("p", "best_goals", {})
-	best_time = cf.get_value("p", "best_time", {})
-	intro_seen = cf.get_value("p", "intro_seen", false)
-	tutorial_done = cf.get_value("p", "tutorial_done", false)
+	# Файл мог испортиться (обрыв записи, ручная правка): чужой тип не должен ронять игру.
+	stars = _dict(cf.get_value("p", "stars", {}))
+	best_goals = _dict(cf.get_value("p", "best_goals", {}))
+	best_time = _dict(cf.get_value("p", "best_time", {}))
+	intro_seen = cf.get_value("p", "intro_seen", false) == true
+	tutorial_done = cf.get_value("p", "tutorial_done", false) == true
+	for id in stars.keys():
+		if typeof(stars[id]) not in [TYPE_INT, TYPE_FLOAT]:
+			stars.erase(id)
+		else:
+			stars[id] = clampi(int(stars[id]), 0, 3)
+
+
+static func _dict(v: Variant) -> Dictionary:
+	return v if v is Dictionary else {}
 
 
 func save_progress() -> void:

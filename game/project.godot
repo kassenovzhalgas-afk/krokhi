@@ -43,13 +43,18 @@ common/physics_interpolation=true
 
 [rendering]
 
+renderer/rendering_method.web="gl_compatibility"
 anti_aliasing/quality/use_taa=true
+anti_aliasing/quality/use_taa.web=false
+anti_aliasing/quality/msaa_3d.web=2
 camera/depth_of_field/depth_of_field_bokeh_shape=2
 camera/depth_of_field/depth_of_field_bokeh_quality=3
 lights_and_shadows/directional_shadow/size=8192
+lights_and_shadows/directional_shadow/size.web=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=4
 lights_and_shadows/positional_shadow/atlas_size=8192
+lights_and_shadows/positional_shadow/atlas_size.web=4096
 textures/default_filters/anisotropic_filtering_level=4
 environment/defaults/default_clear_color=Color(0.012, 0.016, 0.03, 1)
 environment/ssao/quality=3

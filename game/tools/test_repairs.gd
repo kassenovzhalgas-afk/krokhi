@@ -141,6 +141,19 @@ func _audit() -> void:
 					await _frames(10)
 			print("REPAIR round=", round_id + 1, " id=", id, " stars=", Progress.total_stars())
 		_check(Progress.done_count() == 9 and Progress.total_stars() == 27, "Итог за круг")
+		if round_id == 0:
+			# Девятая починка открывает финальный экран. Enter — играть дальше.
+			for frame in 90:
+				if hud.end_screen.visible and hud.end_screen.modulate.a > 0.95:
+					break
+				await _frames()
+			_check(hud.end_screen.visible, "Финальный экран после девятой починки")
+			hud.end_closed.emit(false)
+			await _frames(12)
+			_check(not hud.end_screen.visible and world.active and not world.busy and hero.input_enabled,
+				"Игра продолжается после финала")
+		else:
+			_check(not hud.end_screen.visible, "Финал показывается один раз")
 	print("REPAIRS finished=", finished, " checks=", checks, " failures=", failures)
 	await Sfx.drain()
 	get_tree().quit(1 if failures else 0)

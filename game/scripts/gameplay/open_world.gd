@@ -543,7 +543,32 @@ func finish_repair(id: String, mistakes: int, secs: float) -> void:
 	elif Progress.done_count() == TaskDefs.LIST.size() and not was_done:
 		Sfx.finale()
 		await hud.say(_lines("all_done"))
+		await _finale()
 	_update_task(true)
+
+
+## Финал эпизода: итоги по всем приборам. Enter — играть дальше, Esc — главное меню.
+func _finale() -> void:
+	busy = true
+	hero.input_enabled = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var secs := 0.0
+	var clean := 0
+	for t in TaskDefs.LIST:
+		secs += float(Progress.best_time.get(t["id"], 0.0))
+		var g: Variant = Progress.best_goals.get(t["id"], [])
+		if g is Array and g.size() == 3 and g[1]:
+			clean += 1
+	hud.show_end({"stars": Progress.total_stars(), "max_stars": TaskDefs.LIST.size() * 3,
+		"time": Progress.fmt_time(secs), "clean": clean, "total": TaskDefs.LIST.size()})
+	var to_menu: bool = await hud.end_closed
+	if to_menu:
+		main.menu._restart(false)
+		return
+	await hud.hide_end()
+	busy = false
+	hero.input_enabled = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 ## Починенное устройство оживает на глазах: камера показывает, как оно заработало.

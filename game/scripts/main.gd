@@ -89,6 +89,10 @@ func _ready() -> void:
 		menu.play_pressed.connect(_on_play)
 		menu.show_page("main")
 		world.menu_idle()
+	if Game.is_web():
+		# Страница itch.io прячет заставку загрузки, когда готов первый кадр меню.
+		RenderingServer.frame_post_draw.connect(func():
+			JavaScriptBridge.eval("window.krokhiReady && window.krokhiReady()"), CONNECT_ONE_SHOT)
 
 
 # Автоподстройка: если в первые секунды игры кадров меньше 30 — графика на ступень ниже.
@@ -97,7 +101,54 @@ var _perf_frames := 0
 var _perf_checks := 0
 
 
+## Браузер сам отпускает захват мыши по Esc и не передаёт игре эту клавишу.
+## Если захват пропал посреди игры — открыть паузу, как по Esc в настольной версии.
+var _was_captured := false
+
+
+func _watch_pointer_lock() -> void:
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if _was_captured and not captured and mode != "menu" and not menu.is_open() \
+			and not world.map.is_open and not world.stars.is_open and select == null and intro == null \
+			and not hud.end_screen.visible:
+		captured = false
+		menu.set_paused(true)
+	_was_captured = captured
+
+
+## Страховка от «дыр»: если кроха провалился сквозь коллизию, через полсекунды
+## он стоит на последней надёжной опоре (её запоминаем каждые 0,4 с на полу).
+const FALL_Y := -40.0
+var _safe_pos := Vector3.ZERO
+var _safe_area := ""
+var _safe_t := 0.0
+
+
+func _fall_guard(delta: float) -> void:
+	if mode == "menu" or hero.riding:
+		return
+	if hero.global_position.y < FALL_Y:
+		if hero.driving:
+			world.hover.dismount(true)
+		var target := _safe_pos
+		if _safe_area != area:
+			var lvl: Node3D = playroom if area == "room" else (dev_level if area == "device" else level)
+			if not (lvl and lvl.has_method("spawn_point")):
+				return
+			target = (lvl.spawn_point() as Transform3D).origin
+		hero.place(target, rad_to_deg(hero.facing_yaw))
+		return
+	_safe_t += delta
+	if _safe_t >= 0.4 and hero.is_on_floor() and not hero.driving:
+		_safe_t = 0.0
+		_safe_pos = hero.global_position + Vector3(0, 0.2, 0)
+		_safe_area = area
+
+
 func _process(delta: float) -> void:
+	if Game.is_web():
+		_watch_pointer_lock()
+	_fall_guard(delta)
 	# Время попытки идёт от передачи управления до решения. Пауза останавливает _process.
 	if mode == "device":
 		if device_id == "remote":
@@ -334,8 +385,16 @@ func _apply_quality(q: int) -> void:
 	if rig.cut_cam:
 		rig.cut_cam.attributes = rig.attributes
 	var vp := get_viewport()
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q <= Game.Quality.MEDIUM else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.67, 0.8, 1.0, 1.0][q]
+	if Visuals.is_compat():
+		# Браузер: FSR и TAA нет, а растянутое 3D мылит кадр. 3D рисуется в CSS-пикселях
+		# окна с запасом под ретину (×1, ×1,25, ×1,5, ×2), края сглаживает MSAA.
+		var dpr := maxf(DisplayServer.screen_get_scale(), 1.0)
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = clampf([1.0, 1.25, 1.5, 2.0][q] / dpr, 0.5, 1.0)
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q <= Game.Quality.MEDIUM else Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = [0.67, 0.8, 1.0, 1.0][q]
 	vp.positional_shadow_atlas_size = 2048 if q == Game.Quality.LOW else 4096
 	RenderingServer.directional_shadow_atlas_set_size(2048 if q == Game.Quality.LOW else 4096, true)
 
@@ -604,6 +663,15 @@ func dev_set(node_name: String, prop: String, value) -> void:
 		print("dev_set ", node_name, ".", prop, " = ", value)
 	else:
 		print("dev_set: нет узла ", node_name)
+
+
+## Свойство у всех источников света класса cls (Light3D, OmniLight3D, SpotLight3D, DirectionalLight3D).
+func dev_lights(cls: String, prop: String, value) -> void:
+	var n := 0
+	for l in find_children("*", cls, true, false):
+		l.set(prop, value)
+		n += 1
+	print("dev_lights ", cls, ".", prop, " = ", value, " × ", n)
 
 
 func dev_task(text: String) -> void:

@@ -290,7 +290,7 @@ static func _make(key: String) -> Material:
 		"led_epoxy":
 			var e := _std(Color(0.80, 0.84, 1.0, 0.16), 0.03)
 			e.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			e.refraction_enabled = true
+			e.refraction_enabled = not Visuals.is_compat()
 			e.refraction_scale = 0.06
 			e.metallic_specular = 0.9
 			e.rim_enabled = true
@@ -351,7 +351,7 @@ static func _make(key: String) -> Material:
 		"plastic_clear":
 			var p := _std(Color(0.92, 0.96, 1.0, 0.14), 0.06)
 			p.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			p.refraction_enabled = true
+			p.refraction_enabled = not Visuals.is_compat()
 			p.refraction_scale = 0.03
 			p.metallic_specular = 0.8
 			p.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -710,7 +710,7 @@ static func _room(key: String) -> Material:
 		"screwdriver_handle":
 			var sh := _std(Color(0.75, 0.14, 0.02, 0.85), 0.18)
 			sh.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			sh.refraction_enabled = true
+			sh.refraction_enabled = not Visuals.is_compat()
 			return sh
 		"garland_wire":
 			return _std(Color(0.02, 0.05, 0.02), 0.5)

@@ -55,6 +55,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(request_quit)
+	if Visuals.is_compat():
+		# Свет создают десятки скриптов. Правка после кадра видит их итоговые настройки.
+		get_tree().node_added.connect(func(n: Node):
+			if n is Light3D:
+				Visuals.adapt_light.call_deferred(n))
 	_setup_input()
 	load_settings()
 	hero_id = str(settings["hero"])
@@ -101,8 +106,16 @@ func set_quality(level: int) -> void:
 	quality_changed.emit(quality)
 
 
+## Браузерная версия (itch.io): WebGL 2, рендер Compatibility.
+func is_web() -> bool:
+	return OS.has_feature("web")
+
+
 ## Первый запуск: качество по видеокарте (встроенной — пониже, чтобы было плавно).
+## В браузере пресеты меняют только сглаживание и тени, 3D всегда в полном разрешении окна.
 func guess_quality() -> int:
+	if is_web():
+		return Quality.HIGH
 	var gpu := RenderingServer.get_video_adapter_name().to_lower()
 	if gpu.contains("uhd") or gpu.contains("hd graphics") or gpu.contains("intel(r) graphics"):
 		return Quality.LOW
@@ -116,8 +129,14 @@ func load_settings() -> void:
 	if cfg.load(SETTINGS_PATH) == OK:
 		for k in settings.keys():
 			settings[k] = cfg.get_value("settings", k, settings[k])
-	if int(settings["quality"]) < 0:
+	# Испорченный или чужой файл настроек не должен ломать запуск.
+	if typeof(settings["quality"]) not in [TYPE_INT, TYPE_FLOAT] or int(settings["quality"]) < 0 \
+			or int(settings["quality"]) > Quality.ULTRA:
 		settings["quality"] = guess_quality()
+	for k in ["music", "sfx", "ambience", "mouse"]:
+		if typeof(settings[k]) not in [TYPE_INT, TYPE_FLOAT]:
+			settings[k] = 1.0
+	settings["fullscreen"] = bool(settings["fullscreen"]) if typeof(settings["fullscreen"]) == TYPE_BOOL else true
 	quality = int(settings["quality"])
 
 
@@ -133,7 +152,8 @@ func apply_settings() -> void:
 	Sfx.set_bus_linear("Music", float(settings["music"]))
 	Sfx.set_bus_linear("SFX", float(settings["sfx"]))
 	Sfx.set_bus_linear("Ambience", float(settings["ambience"]))
-	if not Dev.is_shooting():
+	# В браузере полный экран включает кнопка itch.io: без клика игрока вкладка откажет.
+	if not Dev.is_shooting() and not is_web():
 		var fs: bool = settings["fullscreen"]
 		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fs else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != mode:

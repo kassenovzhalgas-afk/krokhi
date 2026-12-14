@@ -20,7 +20,7 @@ def project_files():
         if src.is_symlink() or not src.is_file() or any(p.startswith('.') for p in dst.parts):
             raise ValueError(name)
         if src.suffix.lower() not in {
-            '.cfg', '.gd', '.gdshader', '.glb', '.godot', '.import', '.json',
+            '.cfg', '.gd', '.gdshader', '.glb', '.godot', '.html', '.import', '.json',
             '.png', '.svg', '.tscn', '.ttf', '.txt', '.uid', '.wav', '.ogg', '.woff2',
         }:
             raise ValueError(name)

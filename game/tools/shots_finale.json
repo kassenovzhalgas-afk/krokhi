@@ -1,0 +1,4 @@
+{"frames": 30, "shots": [
+ {"name": "f0", "call": "dev_room", "frames": 60},
+ {"name": "f1_end", "call": "dev_hud_call", "args": ["show_end", [{"stars": 25, "max_stars": 27, "time": "21:47", "clean": 7, "total": 9}]], "frames": 150}
+]}

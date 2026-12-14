@@ -200,6 +200,8 @@ func _build_lights() -> void:
 	sky.directional_shadow_split_1 = 0.2
 	sky.shadow_caster_mask = 0xFFFFF & ~CEILING_LAYER
 	sky.light_volumetric_fog_energy = 0.0
+	# Браузер: жёсткая тень сверху темнее мягкой из Forward+ (замер 14.12: 87,7 против 87,1).
+	sky.set_meta("compat_shadow_opacity", 0.46)
 	add_child(sky)
 	sky.basis = Basis.looking_at(Vector3(0.05, -1.0, 0.08).normalized(), Vector3.FORWARD)
 	# Лампа на столе (сломана — не горит), фонарик под кроватью, ночник-проектор.

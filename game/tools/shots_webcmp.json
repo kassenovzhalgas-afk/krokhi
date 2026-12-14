@@ -1,0 +1,8 @@
+{"frames": 60, "shots": [
+ {"name": "w0_hud", "call": "dev_hud", "args": [false], "frames": 10},
+ {"name": "w1_room", "call": "dev_room", "frames": 90},
+ {"name": "w2_pc", "cam": [128, 100, -88], "look": [166, 104, -88], "frames": 60},
+ {"name": "w3_lamp", "call": "dev_device", "args": ["lamp", false], "cam": [0, 54, 60], "look": [0, 0, -14], "frames": 60},
+ {"name": "w4_flash", "call": "dev_device", "args": ["flashlight", false], "cam": [-56, 30, 52], "look": [6, 6, -16], "frames": 40},
+ {"name": "w5_menu", "call": "dev_menu", "args": ["main"], "frames": 90}
+]}

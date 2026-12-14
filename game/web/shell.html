@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>$GODOT_PROJECT_NAME — Ночь в детской</title>
+<style>
+:root {
+	--bg: #0b0816;
+	--plum: #1a1230;
+	--cream: #fff4e2;
+	--dim: #c9b8e8;
+	--warm-a: #ffcf5a;
+	--warm-b: #ff7a4d;
+}
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+html, body { width: 100%; height: 100%; }
+body {
+	color: var(--cream);
+	background: var(--bg);
+	overflow: hidden;
+	touch-action: none;
+	font-family: "Montserrat", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+#canvas { display: block; width: 100%; height: 100%; }
+#canvas:focus { outline: none; }
+
+#status {
+	position: absolute; inset: 0;
+	display: flex; flex-direction: column; justify-content: center; align-items: center;
+	background: var(--bg);
+	transition: opacity 0.6s ease;
+	z-index: 2;
+}
+#status.done { opacity: 0; pointer-events: none; }
+#status::before {
+	content: ""; position: absolute; inset: 0;
+	background: url("cover.jpg") center / cover no-repeat;
+	filter: blur(6px) saturate(1.1) brightness(0.45);
+	transform: scale(1.04);
+}
+.card {
+	position: relative;
+	width: min(560px, calc(100% - 32px));
+	text-align: center;
+}
+.logo {
+	margin: 0;
+	font-size: clamp(56px, 11vw, 104px);
+	font-weight: 900;
+	letter-spacing: 0.04em;
+	line-height: 1;
+	background: linear-gradient(180deg, var(--warm-a), var(--warm-b));
+	-webkit-background-clip: text; background-clip: text; color: transparent;
+	filter: drop-shadow(0 6px 0 #4a2340) drop-shadow(0 18px 30px rgba(0, 0, 0, 0.45));
+}
+.tag { margin: 10px 0 34px; color: var(--dim); font-size: 18px; letter-spacing: 0.08em; }
+.bar {
+	height: 14px; border-radius: 999px;
+	background: rgba(255, 244, 226, 0.14);
+	box-shadow: inset 0 0 0 2px rgba(255, 244, 226, 0.12);
+	overflow: hidden;
+}
+.bar > i {
+	display: block; height: 100%; width: 0%;
+	border-radius: inherit;
+	background: linear-gradient(90deg, var(--warm-a), var(--warm-b));
+	transition: width 0.25s ease;
+}
+.bar.busy > i { width: 35%; animation: busy 1.2s ease-in-out infinite alternate; }
+@keyframes busy { from { transform: translateX(-10%); } to { transform: translateX(200%); } }
+#status-text { margin-top: 14px; font-size: 16px; color: var(--cream); min-height: 1.4em; }
+.keys {
+	margin-top: 30px; font-size: 14px; line-height: 1.9; color: var(--dim);
+}
+.keys b {
+	display: inline-block; min-width: 1.6em; padding: 0 6px; margin: 0 2px;
+	border-radius: 6px; background: rgba(255, 244, 226, 0.12); color: var(--cream);
+	font-weight: 700;
+}
+#status-notice {
+	display: none; margin-top: 22px; padding: 16px 18px;
+	border-radius: 12px; background: rgba(120, 30, 50, 0.85);
+	color: #fff; line-height: 1.45; font-size: 15px; text-align: left;
+}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Браузер не поддерживает canvas.</canvas>
+<noscript>Для игры нужен JavaScript.</noscript>
+
+<div id="status">
+	<div class="card">
+		<h1 class="logo">КРОХИ</h1>
+		<p class="tag">НОЧЬ В ДЕТСКОЙ</p>
+		<div class="bar busy" id="bar"><i id="bar-fill"></i></div>
+		<div id="status-text">Загружаем игру…</div>
+		<div class="keys">
+			<b>W</b><b>A</b><b>S</b><b>D</b> бег · <b>Пробел</b> прыжок · <b>E</b> действие · <b>Мышь</b> камера<br>
+			<b>M</b> карта · <b>F</b> ховерборд · <b>Tab</b> тетрадь · <b>Esc</b> пауза
+		</div>
+		<div id="status-notice"></div>
+	</div>
+</div>
+
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const overlay = document.getElementById('status');
+	const bar = document.getElementById('bar');
+	const fill = document.getElementById('bar-fill');
+	const text = document.getElementById('status-text');
+	const notice = document.getElementById('status-notice');
+	const canvas = document.getElementById('canvas');
+	let finished = false;
+
+	function hide() {
+		if (finished) {
+			return;
+		}
+		finished = true;
+		overlay.classList.add('done');
+		setTimeout(() => overlay.remove(), 700);
+		canvas.focus();
+	}
+	// Игра зовёт это после первого кадра меню (main.gd). Запасной таймер — на случай,
+	// если вызов не дойдёт: заставка не должна закрывать готовую игру навсегда.
+	window.krokhiReady = hide;
+
+	function fail(err) {
+		console.error(err);
+		const msg = err instanceof Error ? err.message : String(err || 'неизвестная ошибка');
+		bar.style.display = 'none';
+		text.textContent = 'Игра не запустилась в этом браузере.';
+		notice.textContent = '';
+		const lines = [
+			'Нужен свежий Chrome, Edge или Firefox с включённым аппаратным ускорением (WebGL 2).',
+			'Можно скачать версию для Windows, macOS или Linux ниже на странице игры — она работает без браузера и с полной графикой.',
+			'Подробности: ' + msg,
+		];
+		lines.forEach((line) => {
+			notice.appendChild(document.createTextNode(line));
+			notice.appendChild(document.createElement('br'));
+		});
+		notice.style.display = 'block';
+	}
+
+	canvas.addEventListener('pointerdown', () => canvas.focus());
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length !== 0) {
+		fail(new Error('нет возможностей браузера: ' + missing.join(', ')));
+		return;
+	}
+	engine.startGame({
+		onProgress: function (current, total) {
+			if (current > 0 && total > 0) {
+				bar.classList.remove('busy');
+				const p = Math.min(100, Math.round((current / total) * 100));
+				fill.style.width = p + '%';
+				text.textContent = 'Загружаем игру… ' + p + '%  ·  ' + (current / 1048576).toFixed(0) + ' из ' + (total / 1048576).toFixed(0) + ' МБ';
+			}
+		},
+	}).then(() => {
+		bar.classList.add('busy');
+		fill.style.width = '';
+		text.textContent = 'Собираем детскую… (первый запуск — до минуты)';
+		setTimeout(hide, 90000);
+	}, fail);
+}());
+</script>
+</body>
+</html>

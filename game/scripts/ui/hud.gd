@@ -9,6 +9,8 @@ const RIM := Color("ab99c556")
 
 signal dialog_finished
 signal end_restart
+## Финальный экран закрыт: false — играть дальше, true — в главное меню.
+signal end_closed(to_menu: bool)
 
 const STEPS := ["Провод", "Резистор", "Замена", "Питание"]
 
@@ -1016,8 +1018,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("notebook") and mode == "episode" and notebook_unlocked and not end_screen.visible:
 		show_notebook(not _notes_open)
 		get_viewport().set_input_as_handled()
-	elif end_screen.visible and event.is_action_pressed("advance"):
-		end_restart.emit()
+	elif end_screen.visible and end_screen.modulate.a > 0.95:
+		if event.is_action_pressed("advance") or event.is_action_pressed("interact"):
+			end_closed.emit(false)
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("pause"):
+			end_closed.emit(true)
+			get_viewport().set_input_as_handled()
 
 
 # ================================================================== мультиметр
@@ -1405,11 +1412,11 @@ func _build_end() -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 14)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var a := _outlined(UiKit.caption("Эпизод 1 пройден", 26, UiKit.AMBER), 8)
+	var a := _outlined(UiKit.caption("Все девять приборов починены", 26, UiKit.AMBER), 8)
 	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_title = UiFx.WaveText.new("ПУЛЬТ РАБОТАЕТ!", 104, OpeningArt.LOGO, 1.8)
+	end_title = UiFx.WaveText.new("ДЕТСКАЯ СПАСЕНА!", 104, OpeningArt.LOGO, 1.8)
 	end_title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var b := _outlined(UiKit.label("Мультики включились. Малыш спит спокойно.", 29, UiKit.CREAM, UiKit.toy(0.6)), 8)
+	var b := _outlined(UiKit.label("Глюк проиграл. Мультики идут, малыш спит спокойно.", 29, UiKit.CREAM, UiKit.toy(0.6)), 8)
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_chips = HBoxContainer.new()
 	end_chips.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1419,10 +1426,10 @@ func _build_end() -> void:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UiKit.sticker(Color(0.09, 0.055, 0.16, 0.92), 26, 24.0))
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var f := UiKit.label("I = U / R   ·   (3 В − 1,2 В) / 100 Ом = 18 мА", 30, UiKit.AMBER, UiKit.toy(1.2))
+	var f := UiKit.label("9 приборов — 9 законов физики", 30, UiKit.AMBER, UiKit.toy(1.2))
 	f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card.add_child(f)
-	var hb := UiFx.HintBar.new([[["ENTER"], "сыграть ещё раз"], [["ESC"], "меню"]], 20)
+	var hb := UiFx.HintBar.new([[["ENTER"], "играть дальше"], [["ESC"], "главное меню"]], 20)
 	hb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for n in [a, end_title, b, end_chips, end_stats, card, hb]:
 		v.add_child(n)
@@ -1453,15 +1460,23 @@ static func _num(v: Variant) -> String:
 	return str(v)
 
 
+## Убрать финальный экран (игрок играет дальше).
+func hide_end() -> void:
+	var tw := create_tween()
+	tw.tween_property(end_screen, "modulate:a", 0.0, 0.4)
+	await tw.finished
+	end_screen.visible = false
+
+
 func show_end(stats: Variant) -> void:
 	for c in end_chips.get_children():
 		c.queue_free()
 	end_stats.text = ""
 	if stats is Dictionary:
 		var tint := UiKit.hero_tint()
-		end_chips.add_child(_stat_chip(str(stats.get("time", "")), "время ремонта", tint))
-		end_chips.add_child(_stat_chip(_num(stats.get("tries", 0)), "включений", UiKit.AMBER))
-		end_chips.add_child(_stat_chip(_num(stats.get("burned", 0)), "сгорело светодиодов", UiKit.RED if int(stats.get("burned", 0)) > 0 else UiKit.GREEN))
+		end_chips.add_child(_stat_chip("%s / %s" % [_num(stats.get("stars", 0)), _num(stats.get("max_stars", 27))], "звёзд", UiKit.AMBER))
+		end_chips.add_child(_stat_chip(str(stats.get("time", "")), "лучшее время, сумма", tint))
+		end_chips.add_child(_stat_chip("%s из %s" % [_num(stats.get("clean", 0)), _num(stats.get("total", 9))], "без ошибок", UiKit.GREEN))
 	else:
 		end_stats.text = str(stats)
 	end_screen.visible = true

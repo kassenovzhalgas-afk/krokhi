@@ -10,6 +10,30 @@ const HAZE := Color(0.46, 0.34, 0.70)
 const BG := Color(0.07, 0.05, 0.13)
 
 
+## Compatibility: браузер (WebGL 2) и OpenGL. SSAO, SSIL, SSR, SDFGI, объёмного тумана,
+## TAA и глубины резкости там нет, а часть настроек теней работает иначе.
+static func is_compat() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
+## Замеры 14.12 на кадре детской (Forward+ против Compatibility, линейный цвет):
+## маска заслонителей (shadow_caster_mask) и каскады PSSM в Compatibility не затеняют,
+## а пересвечивают свет в 2–3 раза. Здесь тень направленного света — один каскад
+## и все слои. Потолок односторонний и сверху тени не даёт, поэтому маска не нужна.
+static func adapt_light(l: Light3D) -> void:
+	if not is_instance_valid(l) or not l.shadow_enabled:
+		return
+	if l is DirectionalLight3D:
+		var d := l as DirectionalLight3D
+		d.shadow_caster_mask = 0xFFFFFFFF
+		d.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	# Мягкие тени (PCSS, каскады) в Forward+ пропускают часть света в тень, а Compatibility
+	# рисует жёсткую тень. Свет с меткой compat_shadow_opacity получает полупрозрачную
+	# тень — подобрано по средней яркости кадра против Forward+.
+	if l.has_meta("compat_shadow_opacity"):
+		l.shadow_opacity = float(l.get_meta("compat_shadow_opacity"))
+
+
 static func make_environment(quality: int) -> Environment:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -23,22 +47,23 @@ static func make_environment(quality: int) -> Environment:
 	e.tonemap_exposure = 1.08
 
 	# Контактные тени — «игрушки» стоят на плате, а не висят.
-	e.ssao_enabled = quality >= Game.Quality.MEDIUM
+	e.ssao_enabled = not is_compat() and quality >= Game.Quality.MEDIUM
 	e.ssao_radius = 1.4
 	e.ssao_intensity = 2.4
 	e.ssao_power = 1.5
 	e.ssao_detail = 0.5
 	e.ssao_light_affect = 0.25
-	e.ssil_enabled = quality >= Game.Quality.HIGH
+	var rd := not is_compat()   ## эффекты только Forward+: в браузере их нет
+	e.ssil_enabled = rd and quality >= Game.Quality.HIGH
 	e.ssil_radius = 4.0
 	e.ssil_intensity = 1.0
-	e.ssr_enabled = quality >= Game.Quality.HIGH
+	e.ssr_enabled = rd and quality >= Game.Quality.HIGH
 	e.ssr_max_steps = 64
 	e.ssr_fade_in = 0.12
 	e.ssr_fade_out = 2.5
 	e.ssr_depth_tolerance = 0.25
 
-	e.sdfgi_enabled = quality >= Game.Quality.HIGH
+	e.sdfgi_enabled = rd and quality >= Game.Quality.HIGH
 	e.sdfgi_use_occlusion = true
 	e.sdfgi_min_cell_size = 0.08
 	e.sdfgi_cascades = 5
@@ -68,7 +93,7 @@ static func make_environment(quality: int) -> Environment:
 	e.fog_sky_affect = 0.0
 
 	# Объёмный туман — лучи от ламп и тёплого света из окна.
-	e.volumetric_fog_enabled = quality >= Game.Quality.HIGH
+	e.volumetric_fog_enabled = rd and quality >= Game.Quality.HIGH
 	e.volumetric_fog_density = 0.0012
 	e.volumetric_fog_albedo = Color(0.85, 0.75, 1.0)
 	e.volumetric_fog_emission = HAZE * 0.0
@@ -87,10 +112,10 @@ static func make_environment(quality: int) -> Environment:
 static func make_camera_attributes(quality: int) -> CameraAttributesPractical:
 	var a := CameraAttributesPractical.new()
 	# Миниатюра: ближний передний план и даль мягко размыты.
-	a.dof_blur_far_enabled = quality >= Game.Quality.MEDIUM
+	a.dof_blur_far_enabled = not is_compat() and quality >= Game.Quality.MEDIUM
 	a.dof_blur_far_distance = 16.0
 	a.dof_blur_far_transition = 40.0
-	a.dof_blur_near_enabled = quality >= Game.Quality.HIGH
+	a.dof_blur_near_enabled = not is_compat() and quality >= Game.Quality.HIGH
 	a.dof_blur_near_distance = 3.2
 	a.dof_blur_near_transition = 2.4
 	a.dof_blur_amount = 0.085

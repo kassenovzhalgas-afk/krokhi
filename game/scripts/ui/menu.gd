@@ -188,6 +188,9 @@ func _build_main() -> void:
 		["Настройки", "sliders", show_page.bind("settings", "main")],
 		["Выход", "exit", _quit_game],
 	]
+	# Вкладку браузера закрывает сам игрок, «Выход» там только заморозил бы кадр.
+	if Game.is_web():
+		actions.pop_back()
 	var keys: Array[Button] = []
 	for i in actions.size():
 		var action: Array = actions[i]
@@ -263,7 +266,8 @@ func _build_pause() -> void:
 	v.add_child(_button("Настройки", func(): show_page("settings", "pause"), 34))
 	v.add_child(_button("Вернуться в лагерь", func(): _restart(true), 34))
 	v.add_child(_button("Главное меню", func(): _restart(false), 34))
-	v.add_child(_button("Выйти из игры", _quit_game, 34))
+	if not Game.is_web():
+		v.add_child(_button("Выйти из игры", _quit_game, 34))
 	v.add_child(_spacer(20, true))
 	page_root.add_child(v)
 	# справа — живой герой и его реплика
@@ -432,7 +436,11 @@ func _build_settings() -> void:
 		Game.apply_settings()
 		Game.save_settings())
 	frow.add_child(sw)
-	v.add_child(frow)
+	# В браузере полный экран — кнопка в углу страницы itch.io.
+	if not Game.is_web():
+		v.add_child(frow)
+	else:
+		frow.free()
 	var hint := UiKit.label("Если игра подтормаживает — поставь графику «Низкое».", 20, UiKit.DIM, UiKit.toy(0.4))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(hint)
