@@ -106,14 +106,23 @@ var _perf_checks := 0
 var _was_captured := false
 
 
-func _watch_pointer_lock() -> void:
+var _free_mouse_t := 0.0
+
+
+func _watch_pointer_lock(delta: float) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if _was_captured and not captured and mode != "menu" and not menu.is_open() \
-			and not world.map.is_open and not world.stars.is_open and select == null and intro == null \
-			and not hud.end_screen.visible:
+	var playing := mode != "menu" and not menu.is_open() and not world.map.is_open and not world.stars.is_open \
+			and select == null and intro == null and not hud.end_screen.visible
+	if _was_captured and not captured and playing:
 		captured = false
 		menu.set_paused(true)
 	_was_captured = captured
+	# Захват мыши браузер даёт только сразу после клика или клавиши. Если игра попросила
+	# его после ролика, вкладка откажет — подсказать, что нужно щёлкнуть по игре.
+	_free_mouse_t = _free_mouse_t + delta if playing and not captured and Input.mouse_mode != Input.MOUSE_MODE_HIDDEN else 0.0
+	if _free_mouse_t > 1.2:
+		_free_mouse_t = -8.0
+		hud.show_toast("Щёлкни по игре — камера будет крутиться за мышью", 3.5)
 
 
 ## Страховка от «дыр»: если кроха провалился сквозь коллизию, через полсекунды
@@ -147,7 +156,7 @@ func _fall_guard(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	if Game.is_web():
-		_watch_pointer_lock()
+		_watch_pointer_lock(delta)
 	_fall_guard(delta)
 	# Время попытки идёт от передачи управления до решения. Пауза останавливает _process.
 	if mode == "device":
