@@ -23,7 +23,7 @@ const walk = (dir, ext, skip = []) => {
 };
 const lines = (files) => files.reduce((n, f) => n + readFileSync(f, 'utf8').split('\n').length, 0);
 const gd = walk(GAME, '.gd', ['tools', 'addons']);
-const py = walk(ART, '.py');
+const py = walk(ART, '.py', ['audio']);   // на слайде — генераторы моделей в Blender, звук считается отдельно
 const audioFiles = readdirSync(join(GAME, 'assets', 'audio')).filter((f) => /\.(wav|ogg)$/.test(f));
 const STATS = {
   gdLines: lines(gd), gdFiles: gd.length, gens: py.length, pyLines: lines(py),
@@ -227,8 +227,9 @@ console.log('питч: КРОХИ_питч.html и pitch.md');
 
 // ── PDF через Edge без интерфейса (все слайды подряд, ?all)
 if (process.argv.includes('--pdf')) {
-  const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
-  if (!edge) throw new Error('не найден Edge');
+  const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync);
+  if (!edge) throw new Error('не найден Edge или Chrome');
   const pdf = join(PITCH, 'КРОХИ_презентация.pdf'), prof = join(HERE, 'out', 'edge-profile');
   mkdirSync(prof, { recursive: true });
   execFileSync(edge, ['--headless=new', '--disable-gpu', '--no-pdf-header-footer', `--user-data-dir=${prof}`, '--virtual-time-budget=8000',
